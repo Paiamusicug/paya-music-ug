@@ -158,6 +158,134 @@ app.get("/sitemap.xml", async (req, res) => {
   }
 });
 
+// SERVER-RENDER PUBLIC HOMEPAGE CONTENT so search engines can read real song
+// and artist links before client-side JavaScript runs. The existing app.js still
+// hydrates these same containers for interactive playback and filtering.
+app.get("/", async (req, res, next) => {
+  try {
+    const fs = require("fs");
+    const path = require("path");
+    const htmlPath = path.join(__dirname, "public", "index.html");
+    let html = await fs.promises.readFile(htmlPath, "utf8");
+
+    const siteUrl = "https://paya-music-ug.onrender.com";
+    const { data: songs, error: songsError } = await supabase
+      .from("songs")
+      .select("id, title, artist, country, genre, cover_url, created_at, uploader_id")
+      .eq("status", "approved")
+      .order("created_at", { ascending: false })
+      .range(0, 199);
+    if (songsError) throw songsError;
+
+    const publicSongs = songs || [];
+    if (publicSongs.length) {
+      const songIds = publicSongs.map(song => song.id);
+      const [playCounts, downloadCounts, likesResult] = await Promise.all([
+        getSongEventCounts("song_plays", songIds),
+        getSongEventCounts("song_downloads", songIds),
+        supabase.from("song_likes").select("song_id").in("song_id", songIds)
+      ]);
+      if (likesResult.error) throw likesResult.error;
+      const likeCounts = new Map();
+      for (const like of likesResult.data || []) {
+        likeCounts.set(like.song_id, (likeCounts.get(like.song_id) || 0) + 1);
+      }
+      for (const song of publicSongs) {
+        song.play_count = playCounts.get(song.id) || 0;
+        song.download_count = downloadCounts.get(song.id) || 0;
+        song.likes = likeCounts.get(song.id) || 0;
+      }
+    }
+
+    const renderSongLinks = (items, showPlays = false) => items.map((song, index) => {
+      const id = encodeURIComponent(song.id);
+      const title = escapeHTML(song.title || "Untitled song");
+      const artist = escapeHTML(song.artist || "Unknown artist");
+      let cover = siteUrl + "/paya-default-cover.svg";
+      try {
+        const candidate = new URL(song.cover_url || "/paya-default-cover.svg", siteUrl);
+        if (candidate.protocol === "https:" || candidate.origin === siteUrl) cover = candidate.href;
+      } catch {}
+      return '<article class="trending-row">' +
+        '<span class="trend-number">' + (index + 1) + '</span>' +
+        '<a class="trend-play" href="/song/' + id + '" aria-label="Open ' + title + '">↗</a>' +
+        '<img src="' + escapeHTML(cover) + '" alt="' + title + ' cover artwork" loading="lazy">' +
+        '<div class="trend-song-name"><a class="trend-title-button" href="/song/' + id + '">' + title + '</a>' +
+        '<span class="trend-artist-button">' + artist + '</span></div>' +
+        (showPlays ? '<span class="trend-count">' + Number(song.play_count || 0) + ' plays</span>' : '') +
+        '</article>';
+    }).join("");
+
+    const trendingSongs = [...publicSongs].sort((a, b) =>
+      Number(b.play_count || 0) - Number(a.play_count || 0) ||
+      Number(b.download_count || 0) - Number(a.download_count || 0) ||
+      Number(b.likes || 0) - Number(a.likes || 0) ||
+      new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    ).slice(0, 10);
+
+    const uploaderIds = [...new Set(publicSongs.map(song => song.uploader_id).filter(Boolean))];
+    let profiles = [];
+    if (uploaderIds.length) {
+      const { data, error } = await supabase.from("users")
+        .select("id, name, avatar_url")
+        .in("id", uploaderIds);
+      if (error) throw error;
+      profiles = data || [];
+    }
+
+    const profileById = new Map(profiles.map(profile => [String(profile.id), profile]));
+    const artistGroups = new Map();
+    for (const song of publicSongs) {
+      const profile = profileById.get(String(song.uploader_id || ""));
+      if (!profile) continue;
+      const key = String(profile.id);
+      if (!artistGroups.has(key)) artistGroups.set(key, { profile, songs: [], latest: song.created_at || "" });
+      const group = artistGroups.get(key);
+      group.songs.push(song);
+      if (new Date(song.created_at || 0) > new Date(group.latest || 0)) group.latest = song.created_at || "";
+    }
+
+    const artistCard = group => {
+      const profile = group.profile;
+      const name = escapeHTML(profile.name || "Paya artist");
+      let image = siteUrl + "/paya-default-cover.svg";
+      try {
+        const candidate = new URL(profile.avatar_url || "/paya-default-cover.svg", siteUrl);
+        if (candidate.protocol === "https:" || candidate.origin === siteUrl) image = candidate.href;
+      } catch {}
+      return '<a class="artist-tile" href="/artist/' + encodeURIComponent(profile.id) + '">' +
+        '<img src="' + escapeHTML(image) + '" alt="' + name + ' artist profile" loading="lazy">' +
+        '<span>' + name + '</span><small>' + group.songs.length + ' ' +
+        (group.songs.length === 1 ? "song" : "songs") + '</small></a>';
+    };
+
+    const artists = [...artistGroups.values()];
+    const popularArtists = [...artists].sort((a, b) =>
+      b.songs.length - a.songs.length || a.profile.name.localeCompare(b.profile.name)
+    ).slice(0, 12);
+    const newArtists = [...artists].sort((a, b) =>
+      new Date(b.latest || 0) - new Date(a.latest || 0)
+    ).slice(0, 12);
+
+    const replaceContainer = (id, content, fallback) => {
+      const pattern = new RegExp('(<div id="' + id + '"[^>]*>)[\\s\\S]*?(</div>)');
+      if (pattern.test(html)) html = html.replace(pattern, "$1" + (content || fallback) + "$2");
+    };
+    replaceContainer("trendingSongsList", renderSongLinks(trendingSongs, true),
+      '<p class="muted">New releases will appear here.</p>');
+    replaceContainer("topArtistsList", popularArtists.map(artistCard).join(""),
+      '<p class="muted">Artist profiles will appear here as music is published.</p>');
+    replaceContainer("newArtistsList", newArtists.map(artistCard).join(""),
+      '<p class="muted">New artists will appear here.</p>');
+
+    res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.type("html").send(html);
+  } catch (error) {
+    console.error("Server-rendered homepage content unavailable:", error.message);
+    next(error);
+  }
+});
+
 app.use(express.static("public"));
 
 app.use(rateLimit({
