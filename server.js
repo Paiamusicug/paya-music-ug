@@ -261,7 +261,7 @@ app.get("/", async (req, res, next) => {
 
     const artists = [...artistGroups.values()];
     const popularArtists = [...artists].sort((a, b) =>
-      b.songs.length - a.songs.length || a.profile.name.localeCompare(b.profile.name)
+      b.songs.length - a.songs.length || String(a.profile.name || "").localeCompare(String(b.profile.name || ""))
     ).slice(0, 12);
     const newArtists = [...artists].sort((a, b) =>
       new Date(b.latest || 0) - new Date(a.latest || 0)
@@ -282,7 +282,7 @@ app.get("/", async (req, res, next) => {
     res.type("html").send(html);
   } catch (error) {
     console.error("Server-rendered homepage content unavailable:", error.message);
-    next(error);
+    res.status(200).sendFile(require("path").join(__dirname, "public", "index.html"));
   }
 });
 
