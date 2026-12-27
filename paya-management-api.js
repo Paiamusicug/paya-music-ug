@@ -107,6 +107,55 @@ function createPayaManagementRouter({ supabase }) {
     }
   });
 
+  router.get("/earnings", async (req, res) => {
+    try {
+      const { data, error } = await supabase.from("paya_earnings_ledger")
+        .select("id, source, source_reference, song_id, amount_minor, currency, status, description, occurred_at, confirmed_at")
+        .order("occurred_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      const totals = {};
+      for (const row of data || []) {
+        const currency = String(row.currency || "UGX").trim();
+        if (!totals[currency]) totals[currency] = { confirmed_minor: 0, pending_minor: 0, entries: 0 };
+        totals[currency].entries += 1;
+        if (row.status === "confirmed") totals[currency].confirmed_minor += Number(row.amount_minor || 0);
+        if (row.status === "pending") totals[currency].pending_minor += Number(row.amount_minor || 0);
+      }
+      res.json({ wallet: { totals_by_currency: totals, entries: data || [], note: "Only confirmed real receipts count as earned money. Downloads and advert delivery metrics are not cash receipts." } });
+    } catch (error) {
+      console.error("Paya wallet read failed:", error.message);
+      res.status(503).json({ error: "Wallet is not ready. The approved database migration may not have been applied." });
+    }
+  });
+
+  router.post("/earnings/receipts", requireOwner, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const source = String(body.source || "");
+      const reference = String(body.source_reference || "").trim().slice(0, 180);
+      const currency = String(body.currency || "").trim().toUpperCase();
+      const amount = Number(body.amount_minor);
+      const description = String(body.description || "").trim().slice(0, 500);
+      if (!["advertiser_payment", "ad_network", "direct_sponsorship"].includes(source)) return res.status(400).json({ error: "Unsupported receipt source." });
+      if (!reference || !description || !Number.isSafeInteger(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) return res.status(400).json({ error: "Provide a unique receipt reference, description, positive amount, and 3-letter currency." });
+      const { data, error } = await supabase.from("paya_earnings_ledger").insert({
+        source, source_reference: reference, amount_minor: amount, currency,
+        status: "confirmed", description, occurred_at: body.occurred_at || new Date().toISOString(),
+        confirmed_at: new Date().toISOString(),
+        metadata: { entered_via: "owner_management_api", evidence_note: String(body.evidence_note || "").slice(0, 300) }
+      }).select("id, source, source_reference, amount_minor, currency, status, description, occurred_at, confirmed_at").single();
+      if (error) {
+        if (error.code === "23505") return res.status(409).json({ error: "That receipt reference has already been recorded." });
+        throw error;
+      }
+      audit("earnings_receipt_confirmed", req, { ledger_id: data.id, source, currency, amount_minor: amount });
+      res.status(201).json({ receipt: data, message: "Record only money Paya has actually received." });
+    } catch (error) {
+      console.error("Paya wallet receipt entry failed:", error.message);
+      res.status(503).json({ error: "Could not record receipt. Check the wallet migration." });
+    }
+  });
+
   router.get("/songs", async (req, res) => {
     try {
       const { page, limit, from, to } = pageOptions(req.query);
