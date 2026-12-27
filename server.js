@@ -467,6 +467,61 @@ app.get("/api/wallet/games/me", auth, async (req,res) => {
   } catch(error) { res.status(503).json({error:"Saved game accounts are not installed yet. Free games still work locally."}); }
 });
 
+
+/* PAYA REGISTERED-USER NOTIFICATIONS */
+app.get("/api/notifications", auth, async (req,res)=>{
+ try {
+  const [rows,unread]=await Promise.all([
+   supabase.from("paya_notifications").select("id,title,body,notification_type,link,read_at,created_at").eq("user_id",req.user.id).order("created_at",{ascending:false}).limit(50),
+   supabase.from("paya_notifications").select("id",{count:"exact",head:true}).eq("user_id",req.user.id).is("read_at",null)
+  ]);
+  if(rows.error||unread.error)throw rows.error||unread.error;
+  res.json({notifications:rows.data||[],unread_count:unread.count||0});
+ } catch(error){res.status(503).json({error:"Notifications are not installed yet. Please try again later."});}
+});
+app.patch("/api/notifications/:id/read",auth,async(req,res)=>{
+ const {data,error}=await supabase.from("paya_notifications").update({read_at:new Date().toISOString()}).eq("id",req.params.id).eq("user_id",req.user.id).is("read_at",null).select("id").maybeSingle();
+ if(error)return res.status(503).json({error:"Could not update notification."});
+ res.json({read:!!data});
+});
+app.post("/api/notifications/read-all",auth,async(req,res)=>{
+ const {error}=await supabase.from("paya_notifications").update({read_at:new Date().toISOString()}).eq("user_id",req.user.id).is("read_at",null);
+ if(error)return res.status(503).json({error:"Could not mark notifications as read."});
+ res.json({read_all:true});
+});
+
+// Management can prepare and send announcements to registered users. Email is queued, never falsely marked sent.
+app.post("/api/owner/notifications/broadcast",auth,managementViewer,async(req,res)=>{
+ try {
+  const title=String(req.body.title||"").trim().slice(0,140),body=String(req.body.body||"").trim().slice(0,2000);
+  const type=String(req.body.notification_type||"announcement").trim().slice(0,40);
+  const link=String(req.body.link||"").trim().slice(0,500)||null;
+  const emailRequested=req.body.send_email===true;
+  if(!title||!body)return res.status(400).json({error:"Announcement title and message are required."});
+  if(link && !link.startsWith("/") && !/^https:\/\//i.test(link))return res.status(400).json({error:"Link must be an internal path or HTTPS URL."});
+  const sourceKey="broadcast:"+crypto.randomUUID();
+  let total=0,emailQueued=0;
+  for(let offset=0;;offset+=500){
+   const {data:users,error}=await supabase.from("users").select("id,email").order("id").range(offset,offset+499);
+   if(error)throw error;
+   if(!users||!users.length)break;
+   const notifications=users.map(u=>({user_id:u.id,title,body,notification_type:type,link,source_key:sourceKey}));
+   const {error:insertError}=await supabase.from("paya_notifications").insert(notifications);
+   if(insertError)throw insertError;
+   total+=users.length;
+   if(emailRequested){
+    const emails=users.filter(u=>u.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email)).map(u=>({user_id:u.id,recipient_email:u.email,subject:title,body,source_key:sourceKey}));
+    if(emails.length){
+     const {error:emailError}=await supabase.from("paya_email_outbox").insert(emails);
+     if(emailError)throw emailError;
+     emailQueued+=emails.length;
+    }
+   }
+   if(users.length<500)break;
+  }
+  res.status(201).json({sent_in_app:total,email_queued:emailQueued,email_status:emailRequested?"queued_not_sent_provider_required":"not_requested",message:"In-app notifications have been created for registered accounts. Email messages are queued only; they will not be delivered until Paya connects and verifies an email provider."});
+ } catch(error){console.error("Paya notification broadcast failed:",error.message);res.status(503).json({error:"Could not complete the broadcast. Check the notifications migration and retry."});}
+});
 // REGISTER
 app.post("/api/register", async (req, res) => {
   try {
