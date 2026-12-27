@@ -57,3 +57,13 @@ Management Centre should provide:
 - Keep all new campaign rows inactive until management deliberately schedules and activates them.
 - Test image compatibility, MP4/MP3 upload limits, unauthorized access, date windows, pause/resume, and mobile playback before production activation.
 - Check storage limits and provider costs before enabling uploads; do not promise unlimited or free video hosting.
+
+## Owner approval gate
+
+- The Owner dashboard includes a dedicated **Paya Adverts — Owner Approval** queue.
+- Pending campaigns are shown only in that owner-only queue.
+- Both the pending-advert read route and approve/reject route require the authenticated `owner` role.
+- Approval sets the campaign to `approved` and `is_active = true`; rejection sets it inactive.
+- Public advert listing serves only approved, active campaigns.
+- The SQL migration preserves visibility for legacy approved adverts when applied, while new campaigns remain inactive by default.
+- This branch change is not deployed; migration and activation require explicit owner approval.
