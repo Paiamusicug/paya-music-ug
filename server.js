@@ -500,6 +500,19 @@ async function notifyRegisteredUsers({title,body,notification_type="announcement
 }
 
 /* PAYA REGISTERED-USER NOTIFICATIONS */
+app.get("/api/notifications/preferences",auth,async(req,res)=>{
+ try{
+  const {data,error}=await supabase.from("paya_notification_preferences").select("in_app_enabled,email_enabled").eq("user_id",req.user.id).maybeSingle();
+  if(error)throw error;
+  res.json({preferences:data||{in_app_enabled:true,email_enabled:false}});
+ }catch(error){res.status(503).json({error:"Notification preferences are not installed yet."});}
+});
+app.patch("/api/notifications/preferences",auth,async(req,res)=>{
+ const inApp=req.body.in_app_enabled!==false,email=req.body.email_enabled===true;
+ const {data,error}=await supabase.from("paya_notification_preferences").upsert({user_id:req.user.id,in_app_enabled:inApp,email_enabled:email,updated_at:new Date().toISOString()},{onConflict:"user_id"}).select("in_app_enabled,email_enabled").single();
+ if(error)return res.status(503).json({error:"Could not save notification preferences."});
+ res.json({preferences:data});
+});
 app.get("/api/notifications", auth, async (req,res)=>{
  try {
   const [rows,unread]=await Promise.all([
@@ -622,6 +635,14 @@ app.post("/api/register", async (req, res) => {
         }
       }
     }
+
+    try {
+      await supabase.from("paya_notifications").insert({
+        user_id:user.id,title:"Welcome to Paya Music UG",
+        body:"Your account is ready. Discover music, follow artists and enjoy the Paya community.",
+        notification_type:"welcome",link:"/#discover",source_key:"welcome:"+user.id
+      });
+    } catch(notificationError) { console.warn("Welcome notification not saved:",notificationError.message); }
 
     res.status(201).json({
       token: makeToken(user),
@@ -904,6 +925,14 @@ app.post("/api/songs", auth, upload.fields([{ name: "audio", maxCount: 1 }, { na
       if (coverFilename) await supabase.storage.from(IMAGE_BUCKET).remove([coverFilename]);
       throw error;
     }
+
+    try {
+      await notifyRegisteredUsers({
+        title:"New music on Paya: "+publishedTitle,
+        body:cleanArtist+" has released new music on Paya Music UG. Discover the release now.",
+        notification_type:"new_song",link:"/song/"+data.id,source_key:"song:"+data.id
+      });
+    } catch(notificationError) { console.warn("New song notifications were not saved:",notificationError.message); }
 
     res.status(201).json({
       message: "Song uploaded and published successfully.",
