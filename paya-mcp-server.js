@@ -14,7 +14,7 @@ function safeEqual(candidate, configured) {
 }
 
 function getAccessLevel(req) {
-  const match = String(req.headers.authorization || "").match(/^Bearer\\s+(.+)$/i);
+  const match = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
   const token = match ? match[1].trim() : "";
   const keys = [
     ["read", process.env.PAYA_MCP_READ_KEY],
@@ -297,7 +297,7 @@ async function mountPayaMcp(app, supabase) {
   });
 
   app.all("/mcp", limiter, (req, res) => {
-    const match = String(req.headers.authorization || "").match(/^Bearer\\s+(.+)$/i);
+    const match = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
     const token = match ? match[1].trim() : "";
     const access = getAccessLevel(req);
     if (!access) return res.status(401).json({ error: "Valid Paya management API credentials are required." });
