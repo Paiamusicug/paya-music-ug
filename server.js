@@ -13,6 +13,7 @@ const { Readable } = require("stream");
 const { spawn } = require("child_process");
 const ffmpegPath = require("ffmpeg-static");
 const { createPayaManagementRouter } = require("./paya-management-api");
+const { mountPayaMcp } = require("./paya-mcp-server");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -2273,7 +2274,18 @@ app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-app.listen(PORT, () => {
-  console.log(`Paya Music UG running on port ${PORT}`);
-});
+async function startServer() {
+  try {
+    await mountPayaMcp(app, supabase);
+  } catch (error) {
+    console.error("Paya MCP server could not be mounted:", error);
+    process.exit(1);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Paya Music UG running on port ${PORT}`);
+  });
+}
+
+startServer();
   
