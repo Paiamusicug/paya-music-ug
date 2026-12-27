@@ -171,6 +171,16 @@ function canManageSongs() {
   return hasManagementAccess() || String(currentUser?.email || "").trim().toLowerCase() === "payamusic361@gmail.com";
 }
 
+async function loadPayaNotifications() {
+  const box=$("#payaNotificationList"),badge=$("#payaNotificationBadge"),button=$("#payaMarkAllRead");
+  if(!box||!token||!currentUser)return;
+  try {
+    const data=await api("/api/notifications");
+    const items=data.notifications||[];
+    if(badge)badge.textContent=Number(data.unread_count||0)>0?"("+Number(data.unread_count)+" new)":"";
+    box.innerHTML=items.length?items.map(n=>`<article class="admin-item ${n.read_at?"":"paya-notification-unread"}"><strong>${escapeHTML(n.title)}</strong><p>${escapeHTML(n.body)}</p><small>${escapeHTML(n.created_at||"")}</small>${n.link?`<p><a href="${escapeHTML(n.link)}">Open</a></p>`:""}${n.read_at?"":`<button type="button" class="outline small" data-paya-notification-read="${escapeHTML(n.id)}">Mark read</button>`}</article>`).join(""):'<p class="muted">You have no notifications yet.</p>';
+  }catch(error){box.innerHTML='<p class="muted">Notifications are temporarily unavailable.</p>';}
+}
 function updateAccountUI() {
   const userPanel = $("#userPanel");
   const profileEditor = $("#profileEditor");
@@ -2112,8 +2122,21 @@ async function loadOwnerUsers() {
   }
 }
 
+document.addEventListener("click",async event=>{
+  const mark=event.target.closest("[data-paya-notification-read]");
+  if(mark){
+    try{await api("/api/notifications/"+encodeURIComponent(mark.dataset.payaNotificationRead)+"/read",{method:"PATCH"});await loadPayaNotifications();}
+    catch(error){toast(error.message);}
+  }
+});
+const markAll=$("#payaMarkAllRead");
+if(markAll)markAll.addEventListener("click",async()=>{
+ try{await api("/api/notifications/read-all",{method:"POST"});await loadPayaNotifications();}
+ catch(error){toast(error.message);}
+});
 async function refreshDashboard() {
   updateAccountUI();
+  await loadPayaNotifications();
   await Promise.allSettled([
     loadMine(),
     loadPendingAds(),
