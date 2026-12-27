@@ -238,6 +238,27 @@ const loginOpen = $("#loginOpen");
     if (intro) intro.textContent = ownerAccess
       ? "Manage platform operations, payment settings, revenue requests, artists and songs. Only the Owner can change account roles or ownership permissions."
       : "Manage Paya Music UG payment methods and revenue requests. Ownership, users, roles and platform security remain under the Owner's control.";
+    let gamesCentre = document.getElementById("payaOwnerGamesCentre");
+    if (ownerAccess && !gamesCentre) {
+      gamesCentre = document.createElement("section");
+      gamesCentre.id = "payaOwnerGamesCentre";
+      gamesCentre.className = "panel";
+      gamesCentre.innerHTML = `
+        <h3>Paya Owner Centre · Games & Revenue</h3>
+        <p class="muted">Owner control room shortcuts and verified system status.</p>
+        <div class="owner-stats-grid">
+          <div class="owner-stat"><strong>7</strong><span>Game experiences in development</span></div>
+          <div class="owner-stat"><strong>DEMO</strong><span>Game balances · no cash value</span></div>
+          <div class="owner-stat"><strong>NOT CONNECTED</strong><span>Real payment provider</span></div>
+          <div class="owner-stat"><strong>NOT LIVE</strong><span>Cash withdrawals and real-money play</span></div>
+        </div>
+        <p><a class="gold-btn" href="/games.html">Open Paya Games Centre →</a></p>
+        <p class="muted">Music Memory Match, Beat Tap, Unscramble the Music Word and Daily Music Challenge award free points only. Spin, Guess the Song, Music Quiz and Match Predictor remain simulated-cash practice games.</p>
+        <p class="muted">Real advertiser receipts, ad-network settlements, withdrawal requests and payout reconciliation still require secure server-side integration and an approved payment provider. Do not treat demo balances or download counts as income.</p>
+      `;
+      ownerPanel.appendChild(gamesCentre);
+    }
+    if (gamesCentre) gamesCentre.classList.toggle("hidden", !ownerAccess);
   }
   const newsSubmission = $("#newsSubmission");
   if (newsSubmission) newsSubmission.classList.toggle("hidden", !currentUser);
