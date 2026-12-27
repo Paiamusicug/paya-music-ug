@@ -869,6 +869,117 @@ app.get("/news/:id", async (req, res) => {
   }
 });
 
+// FREE SUBSCRIPTIONS: user-controlled follows, no billing or recurring charges.
+async function optionalSubscriber(req) {
+  try {
+    const raw = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+    if (!raw) return null;
+    const decoded = jwt.verify(raw, process.env.JWT_SECRET);
+    const { data } = await supabase.from("users").select("id").eq("id", decoded.id).maybeSingle();
+    return data || null;
+  } catch { return null; }
+}
+
+app.get("/api/subscriptions/paya/status", async (req, res) => {
+  try {
+    const [{ count, error }, subscriber] = await Promise.all([
+      supabase.from("paya_subscriptions").select("id", { count: "exact", head: true }),
+      optionalSubscriber(req)
+    ]);
+    if (error) throw error;
+    let subscribed = false;
+    if (subscriber) {
+      const { data, error: lookupError } = await supabase.from("paya_subscriptions")
+        .select("id").eq("user_id", subscriber.id).maybeSingle();
+      if (lookupError) throw lookupError;
+      subscribed = !!data;
+    }
+    res.set("Cache-Control", "no-store").json({ count: count || 0, subscribed });
+  } catch (error) {
+    console.error("Paya subscription status failed:", error);
+    res.status(503).json({ error: "Subscription information is temporarily unavailable." });
+  }
+});
+
+app.post("/api/subscriptions/paya", auth, async (req, res) => {
+  try {
+    const { error } = await supabase.from("paya_subscriptions")
+      .insert({ user_id: req.user.id });
+    if (error && error.code !== "23505") throw error;
+    res.status(200).json({ subscribed: true });
+  } catch (error) {
+    console.error("Paya subscribe failed:", error);
+    res.status(500).json({ error: "Could not subscribe right now." });
+  }
+});
+
+app.delete("/api/subscriptions/paya", auth, async (req, res) => {
+  try {
+    const { error } = await supabase.from("paya_subscriptions")
+      .delete().eq("user_id", req.user.id);
+    if (error) throw error;
+    res.json({ subscribed: false });
+  } catch (error) {
+    console.error("Paya unsubscribe failed:", error);
+    res.status(500).json({ error: "Could not unsubscribe right now." });
+  }
+});
+
+app.get("/api/subscriptions/artists/:id/status", async (req, res) => {
+  try {
+    const [{ count, error }, subscriber] = await Promise.all([
+      supabase.from("artist_subscriptions").select("id", { count: "exact", head: true })
+        .eq("artist_id", req.params.id),
+      optionalSubscriber(req)
+    ]);
+    if (error) throw error;
+    let subscribed = false;
+    if (subscriber) {
+      const { data, error: lookupError } = await supabase.from("artist_subscriptions")
+        .select("id").eq("subscriber_id", subscriber.id).eq("artist_id", req.params.id).maybeSingle();
+      if (lookupError) throw lookupError;
+      subscribed = !!data;
+    }
+    res.set("Cache-Control", "no-store").json({ count: count || 0, subscribed });
+  } catch (error) {
+    console.error("Artist subscription status failed:", error);
+    res.status(503).json({ error: "Subscription information is temporarily unavailable." });
+  }
+});
+
+app.post("/api/subscriptions/artists/:id", auth, async (req, res) => {
+  try {
+    if (String(req.params.id) === String(req.user.id)) {
+      return res.status(400).json({ error: "You cannot subscribe to your own artist profile." });
+    }
+    const { data: artist, error: artistError } = await supabase.from("users")
+      .select("id, account_type").eq("id", req.params.id).maybeSingle();
+    if (artistError) throw artistError;
+    if (!artist || !["artist", "artist_dj"].includes(String(artist.account_type || ""))) {
+      return res.status(404).json({ error: "Artist profile not found." });
+    }
+    const { error } = await supabase.from("artist_subscriptions")
+      .insert({ subscriber_id: req.user.id, artist_id: artist.id });
+    if (error && error.code !== "23505") throw error;
+    res.json({ subscribed: true });
+  } catch (error) {
+    console.error("Artist subscribe failed:", error);
+    res.status(500).json({ error: "Could not subscribe right now." });
+  }
+});
+
+app.delete("/api/subscriptions/artists/:id", auth, async (req, res) => {
+  try {
+    const { error } = await supabase.from("artist_subscriptions")
+      .delete().eq("subscriber_id", req.user.id).eq("artist_id", req.params.id);
+    if (error) throw error;
+    res.json({ subscribed: false });
+  } catch (error) {
+    console.error("Artist unsubscribe failed:", error);
+    res.status(500).json({ error: "Could not unsubscribe right now." });
+  }
+});
+
 // PUBLIC ARTIST PROFILE PAGES: shareable profile, biography and published catalogue.
 app.get("/artist/:id", async (req, res) => {
   try {
@@ -978,13 +1089,47 @@ h1{font-size:clamp(26px,5vw,42px);margin:0 0 10px}.bio{color:#c3c3c3;line-height
 </style></head><body><main>
 <nav class="top"><a class="brand" href="/">PAYA MUSIC UG</a><a href="/">Discover music</a></nav>
 <header class="profile"><img class="avatar" src="${safeImage}" alt="${safeName} profile picture" width="300" height="300">
-<div><p class="count">PUBLIC ARTIST PROFILE</p><h1>${safeName}</h1><p class="bio">${safeBio}</p></div></header>
+<div><p class="count">PUBLIC ARTIST PROFILE</p><h1>${safeName}</h1><p class="bio">${safeBio}</p><div class="subscribe-row"><button id="artistSubscribeButton" class="subscribe-button" type="button" data-artist-id="${escapeHTML(profile.id)}">Subscribe free</button><span id="artistSubscriberCount" class="count" aria-live="polite">Loading subscribers…</span></div></div></header>
 <section class="catalogue"><div class="catalogue-head"><h2>Music by ${safeName}</h2><span class="count">${songs.length} published ${songs.length === 1 ? "song" : "songs"}</span></div>${songCards}</section>
 <footer><a class="back" href="/">Discover more music on Paya Music UG</a></footer>
 <iframe name="payaSongDownloadFrame" title="Song download" hidden></iframe>
 </section>
 <section class="discovery" aria-label="More music"><h2>Discover more music on Paya Music UG</h2><div class="discovery-grid">${moreSongsHTML || '<p>Explore the full music catalogue on Paya Music UG.</p>'}</div><p style="text-align:center;margin-top:24px"><a class="button secondary" href="/#music">Explore all music</a> <a class="button secondary" href="/artists">Discover artists</a></p></section>
-</main></body></html>`);
+<style>.subscribe-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}.subscribe-button{border:0;border-radius:999px;background:#e3bd63;color:#171717;font-weight:700;padding:11px 20px;cursor:pointer}.subscribe-button[disabled]{opacity:.65;cursor:wait}.subscribe-button.subscribed{background:#303238;color:#f5f2eb;border:1px solid #d6b45d}</style>
+<script>
+(async function(){
+ const button=document.getElementById("artistSubscribeButton");
+ const countLabel=document.getElementById("artistSubscriberCount");
+ if(!button)return;
+ const id=button.dataset.artistId;
+ const token=localStorage.getItem("paya_token")||"";
+ const headers=token?{Authorization:"Bearer "+token}:{};
+ const endpoint="/api/subscriptions/artists/"+encodeURIComponent(id);
+ async function refresh(){
+  const response=await fetch(endpoint+"/status",{headers,cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Could not load subscriber count");
+  countLabel.textContent=Number(data.count||0).toLocaleString()+" subscribers";
+  button.textContent=data.subscribed?"Subscribed ✓":"Subscribe free";
+  button.classList.toggle("subscribed",!!data.subscribed);
+  button.dataset.subscribed=data.subscribed?"true":"false";
+ }
+ button.addEventListener("click",async()=>{
+  if(!localStorage.getItem("paya_token")){alert("Please sign in to subscribe for free.");return;}
+  button.disabled=true;
+  try{
+   const subscribed=button.dataset.subscribed==="true";
+   const response=await fetch(endpoint,{method:subscribed?"DELETE":"POST",headers:{...headers,"Content-Type":"application/json"}});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||"Subscription could not be updated.");
+   await refresh();
+  }catch(error){alert(error.message||"Please try again.");}
+  finally{button.disabled=false;}
+ });
+ try{await refresh();}catch(error){countLabel.textContent="Subscriber count unavailable";}
+})();
+</script>
+</main></body></html>`;
   } catch (error) {
     console.error("Artist profile page error:", error);
     res.status(500).send("Could not load artist profile");
