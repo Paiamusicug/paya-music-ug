@@ -179,6 +179,10 @@ async function loadPayaNotifications() {
     const items=data.notifications||[];
     if(badge)badge.textContent=Number(data.unread_count||0)>0?"("+Number(data.unread_count)+" new)":"";
     box.innerHTML=items.length?items.map(n=>`<article class="admin-item ${n.read_at?"":"paya-notification-unread"}"><strong>${escapeHTML(n.title)}</strong><p>${escapeHTML(n.body)}</p><small>${escapeHTML(n.created_at||"")}</small>${n.link?`<p><a href="${escapeHTML(n.link)}">Open</a></p>`:""}${n.read_at?"":`<button type="button" class="outline small" data-paya-notification-read="${escapeHTML(n.id)}">Mark read</button>`}</article>`).join(""):'<p class="muted">You have no notifications yet.</p>';
+    const pref=await api("/api/notifications/preferences");
+    const inApp=$("#payaInAppEnabled"),email=$("#payaEmailEnabled");
+    if(inApp)inApp.checked=pref.preferences?.in_app_enabled!==false;
+    if(email)email.checked=pref.preferences?.email_enabled===true;
   }catch(error){box.innerHTML='<p class="muted">Notifications are temporarily unavailable.</p>';}
 }
 function updateAccountUI() {
@@ -2156,6 +2160,14 @@ document.addEventListener("click",async event=>{
     try{await api("/api/notifications/"+encodeURIComponent(mark.dataset.payaNotificationRead)+"/read",{method:"PATCH"});await loadPayaNotifications();}
     catch(error){toast(error.message);}
   }
+});
+const savePrefs=$("#payaSaveNotificationPrefs");
+if(savePrefs)savePrefs.addEventListener("click",async()=>{
+ const message=$("#payaNotificationPrefsMessage");
+ try{
+  const result=await api("/api/notifications/preferences",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({in_app_enabled:$("#payaInAppEnabled")?.checked!==false,email_enabled:$("#payaEmailEnabled")?.checked===true})});
+  if(message)message.textContent="Your notification preferences have been saved.";
+ }catch(error){if(message)message.textContent=error.message;}
 });
 const markAll=$("#payaMarkAllRead");
 if(markAll)markAll.addEventListener("click",async()=>{
