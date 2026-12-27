@@ -35,22 +35,6 @@ const supabase = createClient(
 const MUSIC_BUCKET = "music";
 const IMAGE_BUCKET = "media";
 
-// PRIVATE CHATGPT / MANAGEMENT API. Enable only after all three independent
-// secrets have been configured in the hosting provider's environment settings.
-const payaManagementKeys = [
-  process.env.PAYA_MCP_READ_KEY,
-  process.env.PAYA_MCP_WRITE_KEY,
-  process.env.PAYA_MCP_OWNER_KEY
-];
-if (payaManagementKeys.every((key) => typeof key === "string" && key.length >= 32) &&
-    new Set(payaManagementKeys).size === payaManagementKeys.length) {
-  app.use("/api/mcp", createPayaManagementRouter({ supabase }));
-  console.log("Paya private management API enabled.");
-} else {
-  console.warn("Paya private management API is disabled: configure three unique keys of at least 32 characters.");
-}
-
-
 function convertM4aToMp3(inputBuffer) {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error("Audio converter is unavailable"));
@@ -107,6 +91,21 @@ app.use(helmet({
 }));
 
 app.use(express.json({ limit: "2mb" }));
+
+// PRIVATE CHATGPT / MANAGEMENT API. Enable only after all three independent
+// secrets have been configured in the hosting provider's environment settings.
+const payaManagementKeys = [
+  process.env.PAYA_MCP_READ_KEY,
+  process.env.PAYA_MCP_WRITE_KEY,
+  process.env.PAYA_MCP_OWNER_KEY
+];
+if (payaManagementKeys.every((key) => typeof key === "string" && key.length >= 32) &&
+    new Set(payaManagementKeys).size === payaManagementKeys.length) {
+  app.use("/api/mcp", createPayaManagementRouter({ supabase }));
+  console.log("Paya private management API enabled.");
+} else {
+  console.warn("Paya private management API is disabled: configure three unique keys of at least 32 characters.");
+}
 // DYNAMIC XML SITEMAP: include the homepage and all public songs/news.
 app.get("/sitemap.xml", async (req, res) => {
   const siteUrl = "https://paya-music-ug.onrender.com";
