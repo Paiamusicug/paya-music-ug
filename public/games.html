@@ -1,62 +1,45 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="index,follow">
-<title>Paya Games | Free Music Games & Challenges</title>
-<meta name="description" content="Play free music games, test your knowledge, spin for points and take part in Paya Music UG challenges. No entry fees or cash stakes.">
+<title>Paya Games | Play & Challenges</title>
+<meta name="description" content="Play Paya music games, quizzes and spin challenges. Try the clearly labelled simulated-cash demo.">
 <link rel="canonical" href="https://paya-music-ug.onrender.com/games.html">
-<link rel="stylesheet" href="/games.css?v=1">
+<link rel="stylesheet" href="/games.css?v=2">
 </head>
 <body>
-<header class="games-topbar">
-  <a class="games-brand" href="/">PAYA <b>MUSIC UG</b></a>
-  <nav><a href="/">Music</a><a href="#games">Games</a><a href="#points">My points</a></nav>
-</header>
+<header class="games-topbar"><a class="games-brand" href="/">PAYA <b>MUSIC UG</b></a><nav><a href="/">Music</a><a href="#games">Games</a><a href="#wallet">Demo wallet</a></nav></header>
 <main class="games-wrap">
-  <section class="games-hero">
-    <p class="eyebrow">PLAY • COMPETE • DISCOVER</p>
-    <h1>Welcome to <span>Paya Games</span></h1>
-    <p>Enjoy free challenges inspired by music and entertainment. Play for fun, collect points and challenge yourself.</p>
-    <div class="games-notice">FREE PLAY ONLY · No deposits · No entry fees · No cash betting or cash prizes in this version</div>
-  </section>
-  <section class="points-panel" id="points" aria-live="polite">
-    <div><small>YOUR GAME POINTS</small><strong id="totalPoints">0</strong><span>Points saved on this device</span></div>
-    <button id="resetPoints" class="quiet-button" type="button">Reset my points</button>
-  </section>
-  <section id="games" class="games-grid">
-    <article class="game-card">
-      <div class="game-icon">✦</div><p class="eyebrow">FREE DAILY FUN</p><h2>Spin for Points</h2>
-      <p>Take a free spin and see how many game points you collect. Points have no cash value.</p>
-      <div class="wheel-wrap"><div class="wheel" id="spinWheel"><span>PAYA</span></div><i class="wheel-pointer"></i></div>
-      <button id="spinButton" class="gold-button" type="button">Spin free</button>
-      <p id="spinResult" class="game-result" aria-live="polite">Ready when you are.</p>
-    </article>
-    <article class="game-card">
-      <div class="game-icon">♫</div><p class="eyebrow">MUSIC CHALLENGE</p><h2>Guess the Song</h2>
-      <p>We show you an artist. Choose the correct track from the Paya catalogue.</p>
-      <div class="quiz-box"><small>WHICH SONG BELONGS TO THIS ARTIST?</small><strong id="songArtist">Loading songs…</strong><div id="songChoices" class="choice-list"></div></div>
-      <button id="nextSong" class="quiet-button" type="button">New question</button>
-      <p id="songResult" class="game-result" aria-live="polite"></p>
-    </article>
-    <article class="game-card">
-      <div class="game-icon">★</div><p class="eyebrow">TEST YOUR KNOWLEDGE</p><h2>Music Quiz</h2>
-      <p>Answer quick music questions and build your Paya points.</p>
-      <div class="quiz-box"><small id="triviaCount">QUESTION 1</small><strong id="triviaQuestion"></strong><div id="triviaChoices" class="choice-list"></div></div>
-      <button id="nextTrivia" class="quiet-button" type="button">Next question</button>
-      <p id="triviaResult" class="game-result" aria-live="polite"></p>
-    </article>
-    <article class="game-card">
-      <div class="game-icon">⚽</div><p class="eyebrow">PREDICTION PRACTICE</p><h2>Match Predictor</h2>
-      <p>Practice making a football prediction for points only. This is not a real fixture or a bet.</p>
-      <div class="quiz-box"><small>DEMO CHALLENGE</small><strong>Which side do you think wins?</strong><div class="choice-list" id="matchChoices"><button type="button" data-pick="home">Home team</button><button type="button" data-pick="draw">Draw</button><button type="button" data-pick="away">Away team</button></div><p class="muted">Demo result: Home team</p></div>
-      <button id="submitPrediction" class="gold-button" type="button" disabled>Submit free prediction</button>
-      <p id="predictionResult" class="game-result" aria-live="polite">Choose an outcome to play.</p>
-    </article>
-  </section>
-  <p class="games-footnote">Your points are currently stored only in this browser on this device. They are not money, cannot be transferred or withdrawn, and are not a promise of a prize. Shared accounts, cross-device scores and public leaderboards are not enabled yet.</p>
+<section class="games-hero"><p class="eyebrow">PLAY • COMPETE • DISCOVER</p><h1>Welcome to <span>Paya Games</span></h1><p>Try music challenges, quizzes and spins in a simulated-cash demo.</p><div class="games-notice">DEMO ONLY · NO REAL DEPOSITS · NO REAL CASH PRIZES OR WITHDRAWALS</div></section>
+<section class="wallet-panel" id="wallet">
+ <div class="wallet-heading"><div><small>PAYA DEMO WALLET</small><h2>Practice balance</h2></div><span class="demo-pill">SIMULATED MONEY</span></div>
+ <div class="wallet-balance"><strong id="cashBalance">—</strong><span id="currencyName">Choose a currency</span></div>
+ <div class="wallet-controls"><label>Currency<select id="currencySelect"></select></label><label>Demo amount<input id="demoAmount" type="number" min="1" step="1" value="1000" inputmode="decimal"></label><button class="gold-button" id="demoDeposit" type="button">Demo deposit</button><button class="quiet-button" id="demoWithdraw" type="button">Demo withdraw</button></div>
+ <p id="walletMessage" class="game-result" aria-live="polite">Demo balance starts at zero. Add simulated funds to try the games.</p>
+ <p class="wallet-disclaimer">This is play money stored only in this browser. It has no cash value. Deposit and withdrawal buttons do not contact banks, mobile-money providers or payment processors.</p>
+</section>
+<section class="points-panel" id="points"><div><small>YOUR FREE GAME POINTS</small><strong id="totalPoints">0</strong><span>Separate from demo cash</span></div><button id="resetPoints" class="quiet-button" type="button">Reset points</button></section>
+<section id="games" class="games-grid">
+<article class="game-card"><div class="game-icon">✦</div><p class="eyebrow">DEMO CASH SPIN</p><h2>Spin & Win</h2><p>Choose a demo stake. A spin can increase or reduce your simulated balance.</p>
+<div class="wheel-wrap"><div class="wheel" id="spinWheel"><span>PAYA</span></div><i class="wheel-pointer"></i></div>
+<label class="stake-label">Demo stake<input id="spinStake" type="number" min="1" step="1" value="100" inputmode="decimal"></label><button id="spinButton" class="gold-button" type="button">Spin with demo cash</button><p id="spinResult" class="game-result" aria-live="polite">Add demo funds to begin.</p>
+</article>
+<article class="game-card"><div class="game-icon">♫</div><p class="eyebrow">DEMO ENTRY CHALLENGE</p><h2>Guess the Song</h2><p>Pay a simulated entry fee, identify the correct track and see the demo prize result.</p>
+<div class="quiz-box"><small>WHICH SONG BELONGS TO THIS ARTIST?</small><strong id="songArtist">Loading songs…</strong><div id="songChoices" class="choice-list"></div></div>
+<label class="stake-label">Demo entry fee<input id="songStake" type="number" min="1" step="1" value="50" inputmode="decimal"></label><button id="nextSong" class="quiet-button" type="button">New question</button><p id="songResult" class="game-result" aria-live="polite"></p>
+</article>
+<article class="game-card"><div class="game-icon">★</div><p class="eyebrow">DEMO ENTRY CHALLENGE</p><h2>Music Cash Quiz</h2><p>Enter with simulated funds. A correct answer wins the displayed demo reward; a wrong answer loses the entry fee.</p>
+<div class="quiz-box"><small id="triviaCount">QUESTION</small><strong id="triviaQuestion"></strong><div id="triviaChoices" class="choice-list"></div></div>
+<label class="stake-label">Demo entry fee<input id="quizStake" type="number" min="1" step="1" value="50" inputmode="decimal"></label><button id="nextTrivia" class="quiet-button" type="button">Next question</button><p id="triviaResult" class="game-result" aria-live="polite"></p>
+</article>
+<article class="game-card"><div class="game-icon">⚽</div><p class="eyebrow">PREDICTION PRACTICE</p><h2>Match Predictor</h2><p>Practice a prediction using demo cash. This is a fictional practice result, not a real fixture.</p>
+<div class="quiz-box"><small>DEMO CHALLENGE</small><strong>Which side do you think wins?</strong><div class="choice-list" id="matchChoices"><button type="button" data-pick="home">Home team</button><button type="button" data-pick="draw">Draw</button><button type="button" data-pick="away">Away team</button></div><p class="muted">Demo result: Home team</p></div>
+<label class="stake-label">Demo stake<input id="matchStake" type="number" min="1" step="1" value="50" inputmode="decimal"></label><button id="submitPrediction" class="gold-button" type="button" disabled>Play demo prediction</button><p id="predictionResult" class="game-result" aria-live="polite">Choose an outcome to play.</p>
+</article>
+</section>
+<section class="wallet-history"><h2>Demo activity</h2><ol id="demoHistory"><li>No demo activity yet.</li></ol></section>
+<p class="games-footnote">Paya Games is currently a non-monetary simulation. All balances, stakes, wins, losses and withdrawal requests are fictional, stored locally on this device and cannot be transferred, redeemed or withdrawn as real money. No real-money gambling is enabled. Real-money services would require jurisdiction-specific legal approval, licensing, age and identity checks, responsible-play protections and approved payment partners.</p>
 </main>
-<script src="/games.js?v=1"></script>
-</body>
-</html>
+<script src="/games.js?v=2"></script>
+</body></html>
