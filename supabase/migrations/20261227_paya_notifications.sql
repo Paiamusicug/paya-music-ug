@@ -37,3 +37,13 @@ REVOKE ALL ON public.paya_notifications, public.paya_email_outbox FROM anon, aut
 GRANT ALL ON public.paya_notifications, public.paya_email_outbox TO service_role;
 COMMENT ON TABLE public.paya_notifications IS 'Private in-app notifications for each registered Paya user.';
 COMMENT ON TABLE public.paya_email_outbox IS 'Email delivery queue. Queue records are not proof of delivery; a configured provider worker must send and update status.';
+
+CREATE TABLE IF NOT EXISTS public.paya_notification_preferences (
+ user_id uuid PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+ in_app_enabled boolean NOT NULL DEFAULT true,
+ email_enabled boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.paya_notification_preferences ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.paya_notification_preferences FROM anon, authenticated;
+GRANT ALL ON public.paya_notification_preferences TO service_role;
