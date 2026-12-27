@@ -41,8 +41,7 @@ async function mountPayaMcp(app, supabase) {
   ]);
   const z = zod;
 
-  const handler = createMcpHandler((ctx) => {
-    const authInfo = ctx && ctx.http && ctx.http.authInfo;
+  const handler = createMcpHandler(({ authInfo }) => {
     const access = authInfo && authInfo.clientId;
     const server = new McpServer({ name: "paya-music-ug-manager", version: "1.0.0" });
 
