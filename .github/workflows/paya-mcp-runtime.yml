@@ -1,0 +1,47 @@
+name: Paya MCP runtime validation
+
+on:
+  push:
+    branches:
+      - paya-manager-plugin
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "server.js"
+      - "paya-mcp-server.js"
+      - ".github/workflows/paya-mcp-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out Paya manager branch
+        uses: actions/checkout@v4
+        with:
+          ref: paya-manager-plugin
+
+      - name: Install Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install runtime dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check paya-mcp-server.js
+
+      - name: Verify MCP runtime packages load
+        run: |
+          node --input-type=module -e "await import('@modelcontextprotocol/server'); await import('@modelcontextprotocol/node'); await import('zod/v4'); console.log('MCP runtime packages loaded successfully')"
+
+      - name: Verify package scripts
+        run: npm run
