@@ -2,6 +2,20 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const KEY="paya_games_demo_wallet_v1", POINTS_KEY="paya_free_game_points_v1";
+const AUTH_TOKEN_KEY="paya_token";
+async function saveGameScore(game_key,score,metadata={}) {
+ const auth=localStorage.getItem(AUTH_TOKEN_KEY)||"";
+ if(!auth)return;
+ try {
+  const response=await fetch("/api/wallet/games/score",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({game_key,score,metadata})});
+  if(!response.ok){const body=await response.json().catch(()=>({}));if(response.status!==409)console.warn("Paya game score was not saved:",body.error||response.status);}
+ } catch(error){console.warn("Paya game score could not be saved.",error);}
+}
+async function loadSavedGameProfile(){
+ const auth=localStorage.getItem(AUTH_TOKEN_KEY)||"";
+ if(!auth)return;
+ try{const r=await fetch("/api/wallet/games/me",{headers:{Authorization:"Bearer "+auth}});if(!r.ok)return;const d=await r.json();if(d.profile&&Number.isFinite(Number(d.profile.total_free_points))){points=Number(d.profile.total_free_points);updatePoints();}const panel=document.getElementById("savedGameAccount");if(panel)panel.textContent="Saved game account · "+Number(d.profile?.games_played||0)+" games played · "+(d.scores||[]).length+" recent scores.";}catch{}
+}
 const currencies=[
  ["UGX","Ugandan Shilling"],["KES","Kenyan Shilling"],["TZS","Tanzanian Shilling"],["RWF","Rwandan Franc"],["NGN","Nigerian Naira"],["GHS","Ghanaian Cedi"],["ZAR","South African Rand"],["USD","US Dollar"],["GBP","British Pound"],["EUR","Euro"],["CAD","Canadian Dollar"],["AUD","Australian Dollar"],["NZD","New Zealand Dollar"],["INR","Indian Rupee"],["PKR","Pakistani Rupee"],["BDT","Bangladeshi Taka"],["AED","UAE Dirham"],["SAR","Saudi Riyal"],["QAR","Qatari Riyal"],["JPY","Japanese Yen"],["CNY","Chinese Yuan"],["HKD","Hong Kong Dollar"],["SGD","Singapore Dollar"],["MYR","Malaysian Ringgit"],["IDR","Indonesian Rupiah"],["PHP","Philippine Peso"],["THB","Thai Baht"],["TRY","Turkish Lira"],["CHF","Swiss Franc"],["SEK","Swedish Krona"],["NOK","Norwegian Krone"],["DKK","Danish Krone"],["BRL","Brazilian Real"],["MXN","Mexican Peso"],["XOF","West African CFA Franc"],["XAF","Central African CFA Franc"]
 ];
@@ -45,19 +59,19 @@ const memorySymbols=["♫","♪","♬","♩","🎧","🎤","🎹","🥁"];
 let memoryCards=[],memoryOpen=[],memoryMatched=0,memoryLocked=false;
 function startMemory(){memoryCards=[...memorySymbols.slice(0,6),...memorySymbols.slice(0,6)].sort(()=>Math.random()-.5);memoryOpen=[];memoryMatched=0;memoryLocked=false;renderMemory();notify("memoryResult","Find all six matching pairs.");}
 function renderMemory(){$("memoryBoard").innerHTML=memoryCards.map((v,i)=>{const visible=memoryOpen.includes(i)||memoryCards[i]===null;return '<button type="button" class="memory-tile'+(visible?' revealed':'')+'" data-index="'+i+'" aria-label="'+(visible?v:"Hidden tile")+'">'+(visible?(v||"✓"):"?")+'</button>';}).join("");$("memoryBoard").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>flipMemory(Number(b.dataset.index))));}
-function flipMemory(i){if(memoryLocked||memoryOpen.includes(i)||memoryCards[i]===null)return;memoryOpen.push(i);renderMemory();if(memoryOpen.length===2){const [a,b]=memoryOpen;if(memoryCards[a]===memoryCards[b]){memoryCards[a]=null;memoryCards[b]=null;memoryMatched+=1;memoryOpen=[];if(memoryMatched===6){award(30);notify("memoryResult","You matched every pair! +30 free points.");}else notify("memoryResult","Good match. Keep going!");renderMemory();}else{memoryLocked=true;setTimeout(()=>{memoryOpen=[];memoryLocked=false;renderMemory();},750);}}}
+function flipMemory(i){if(memoryLocked||memoryOpen.includes(i)||memoryCards[i]===null)return;memoryOpen.push(i);renderMemory();if(memoryOpen.length===2){const [a,b]=memoryOpen;if(memoryCards[a]===memoryCards[b]){memoryCards[a]=null;memoryCards[b]=null;memoryMatched+=1;memoryOpen=[];if(memoryMatched===6){award(30);notify("memoryResult","You matched every pair! +30 free points.");saveGameScore("memory_match",6,{matched_pairs:6});}else notify("memoryResult","Good match. Keep going!");renderMemory();}else{memoryLocked=true;setTimeout(()=>{memoryOpen=[];memoryLocked=false;renderMemory();},750);}}}
 $("memoryRestart").addEventListener("click",startMemory);startMemory();
 
 /* Beat Tap — timing score, no stake or cash value. */
 let beatActive=false,beatTimes=[],beatTimer=null;
-$("beatStart").addEventListener("click",()=>{clearTimeout(beatTimer);beatActive=true;beatTimes=[];$("beatScore").textContent="0";$("beatTap").disabled=false;$("beatStart").disabled=true;notify("beatResult","Round started. Tap steadily for 15 seconds.");beatTimer=setTimeout(()=>{beatActive=false;$("beatTap").disabled=true;$("beatStart").disabled=false;const score=beatTimes.length;const bonus=Math.min(40,Math.floor(score/2));if(score>=8)award(bonus);notify("beatResult","Round complete: "+score+" taps. "+(score>=8?"You earned "+bonus+" free points!":"Try again to earn points."));},15000);});
+$("beatStart").addEventListener("click",()=>{clearTimeout(beatTimer);beatActive=true;beatTimes=[];$("beatScore").textContent="0";$("beatTap").disabled=false;$("beatStart").disabled=true;notify("beatResult","Round started. Tap steadily for 15 seconds.");beatTimer=setTimeout(()=>{beatActive=false;$("beatTap").disabled=true;$("beatStart").disabled=false;const score=beatTimes.length;const bonus=Math.min(40,Math.floor(score/2));if(score>=8){award(bonus);saveGameScore("beat_tap",Math.min(80,score),{duration_seconds:15,points_awarded:bonus});}notify("beatResult","Round complete: "+score+" taps. "+(score>=8?"You earned "+bonus+" free points!":"Try again to earn points."));},15000);});
 $("beatTap").addEventListener("click",()=>{if(!beatActive)return;const now=Date.now();beatTimes.push(now);let accurate=0;if(beatTimes.length>1){const gap=now-beatTimes[beatTimes.length-2];accurate=Math.abs(gap-500)<=180?1:0;}$("beatScore").textContent=String(beatTimes.length);if(accurate)notify("beatResult","On beat! Keep the rhythm.");});
 
 /* Word scramble. */
 const musicWords=["MELODY","RHYTHM","GUITAR","PIANO","DANCE","SINGER","CHORUS","TEMPO","RECORD","STUDIO","REMIX","HARMONY"];
 let scrambleWord="",scrambleDone=false;
 function newScramble(){scrambleWord=musicWords[Math.floor(Math.random()*musicWords.length)];let chars=scrambleWord.split("");for(let i=chars.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[chars[i],chars[j]]=[chars[j],chars[i]];}if(chars.join("")===scrambleWord)chars.reverse();scrambleDone=false;$("scrambleLetters").textContent=chars.join("  ");$("scrambleAnswer").value="";notify("scrambleResult","Solve the word to earn 10 free points.");}
-$("scrambleSubmit").addEventListener("click",()=>{if(scrambleDone)return;const guess=$("scrambleAnswer").value.trim().toUpperCase();if(guess===scrambleWord){scrambleDone=true;award(10);notify("scrambleResult","Correct! +10 free points.");}else notify("scrambleResult","Not quite. Try again.");});
+$("scrambleSubmit").addEventListener("click",()=>{if(scrambleDone)return;const guess=$("scrambleAnswer").value.trim().toUpperCase();if(guess===scrambleWord){scrambleDone=true;award(10);saveGameScore("word_scramble",1,{word:scrambleWord});notify("scrambleResult","Correct! +10 free points.");}else notify("scrambleResult","Not quite. Try again.");});
 $("scrambleNext").addEventListener("click",newScramble);newScramble();
 
 /* Daily challenge, once per local calendar day on this device. */
@@ -75,5 +89,5 @@ const dailyIndex=Math.floor(Date.UTC(new Date().getFullYear(),new Date().getMont
 const dq=dailyQs[dailyIndex];$("dailyDate").textContent="DAILY QUESTION · "+todayKey;$("dailyQuestion").textContent=dq.q;
 const dailyDone=localStorage.getItem(dailyKey);
 if(dailyDone){$("dailyChoices").innerHTML="";notify("dailyResult","Today's free challenge has already been completed on this device.");}
-else{$("dailyChoices").innerHTML=dq.a.map((a,i)=>'<button type="button" data-daily="'+i+'">'+escapeText(a)+'</button>').join("");$("dailyChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{if(localStorage.getItem(dailyKey))return;localStorage.setItem(dailyKey,"1");$("dailyChoices").querySelectorAll("button").forEach(x=>x.disabled=true);if(Number(b.dataset.daily)===dq.c){award(20);b.classList.add("selected");notify("dailyResult","Correct! +20 free points. Come back tomorrow.");}else notify("dailyResult","Good try. The correct answer is "+dq.a[dq.c]+". Come back tomorrow.");}));}
-})();
+else{$("dailyChoices").innerHTML=dq.a.map((a,i)=>'<button type="button" data-daily="'+i+'">'+escapeText(a)+'</button>').join("");$("dailyChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{if(localStorage.getItem(dailyKey))return;localStorage.setItem(dailyKey,"1");$("dailyChoices").querySelectorAll("button").forEach(x=>x.disabled=true);if(Number(b.dataset.daily)===dq.c){award(20);saveGameScore("daily_challenge",1,{daily_date:todayKey,question_index:dailyIndex});b.classList.add("selected");notify("dailyResult","Correct! +20 free points. Come back tomorrow.");}else notify("dailyResult","Good try. The correct answer is "+dq.a[dq.c]+". Come back tomorrow.");}));}
+loadSavedGameProfile();\n})();
