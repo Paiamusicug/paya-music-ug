@@ -992,15 +992,19 @@ if (refreshArtistStatsButton) {
 }
 
 async function loadPendingAds() {
-  const container = $("#pendingAds");
-  if (!container || !isAdmin()) return;
+  const container = $("#ownerPendingAds");
+  if (!container || !isOwner()) return;
   try {
     const result = await api("/api/admin/ads");
     const ads = result.ads || [];
     container.innerHTML = ads.length ? ads.map((ad) => `
       <div class="admin-item">
         <strong>${escapeHTML(ad.title || "Advertisement")}</strong>
-        <button type="button" data-ad-approve="${escapeHTML(ad.id)}">Approve</button>
+        <p>${escapeHTML(ad.business_name || "Advertiser")} · ${escapeHTML(ad.placement || "homepage")}</p>
+        ${ad.description ? `<p>${escapeHTML(ad.description)}</p>` : ""}
+        ${ad.image_url ? `<p><a href="${escapeHTML(ad.image_url)}" target="_blank" rel="noopener">Preview advert image</a></p>` : ""}
+        ${ad.target_url ? `<p><a href="${escapeHTML(ad.target_url)}" target="_blank" rel="noopener">Open destination</a></p>` : ""}
+        <button type="button" data-ad-approve="${escapeHTML(ad.id)}">Approve for public display</button>
         <button type="button" data-ad-reject="${escapeHTML(ad.id)}">Reject</button>
       </div>`).join("") : "<p>No adverts awaiting review.</p>";
 
