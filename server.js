@@ -2275,11 +2275,23 @@ app.get("/api/health", (req, res) => {
 });
 
 async function startServer() {
-  try {
-    await mountPayaMcp(app, supabase);
-  } catch (error) {
-    console.error("Paya MCP server could not be mounted:", error);
-    process.exit(1);
+  const mcpKeys = [
+    process.env.PAYA_MCP_READ_KEY,
+    process.env.PAYA_MCP_WRITE_KEY,
+    process.env.PAYA_MCP_OWNER_KEY
+  ];
+  const mcpEnabled = mcpKeys.every((key) => typeof key === "string" && key.length >= 32) &&
+    new Set(mcpKeys).size === mcpKeys.length;
+
+  if (mcpEnabled) {
+    try {
+      await mountPayaMcp(app, supabase);
+    } catch (error) {
+      console.error("Paya MCP server could not be mounted:", error);
+      process.exit(1);
+    }
+  } else {
+    console.warn("Paya MCP endpoint is disabled: configure three unique keys of at least 32 characters.");
   }
 
   app.listen(PORT, () => {
