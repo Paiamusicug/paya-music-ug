@@ -961,13 +961,19 @@ async function loadAds() {
   try {
     const result = await api("/api/ads?placement=homepage");
     const ads = result.ads || [];
+    const eventId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16);});
+    const track = (ad,type) => fetch(`/api/ads/${encodeURIComponent(ad.id)}/event`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event_type:type,event_id:eventId()})}).catch(()=>{});
     container.innerHTML = ads.length ? ads.map((ad) => {
-      const image = ad.image_url
-        ? `<img src="${escapeHTML(ad.image_url)}" alt="${escapeHTML(ad.title || "Advertisement")}" loading="lazy">`
-        : "";
+      let media = "";
+      if (ad.media_type === "video" && ad.video_url) media = `<video src="${escapeHTML(ad.video_url)}" controls playsinline preload="none"></video>`;
+      else if (ad.media_type === "audio" && ad.audio_url) media = `<audio src="${escapeHTML(ad.audio_url)}" controls preload="none"></audio>`;
+      else if (ad.media_type === "video_audio" && ad.video_url) media = `<video src="${escapeHTML(ad.video_url)}" controls playsinline preload="none"></video>`;
+      else if (ad.image_url) media = `<img src="${escapeHTML(ad.image_url)}" alt="${escapeHTML(ad.title || "Advertisement")}" loading="lazy">`;
       const href = ad.target_url || ad.link_url || ad.url || "#";
-      return `<a class="ad-card" href="${escapeHTML(href)}" target="_blank" rel="noopener">${image}<span>${escapeHTML(ad.title || "")}</span></a>`;
+      return `<div class="ad-card" data-paya-ad="${escapeHTML(ad.id)}">${media}<a href="${escapeHTML(href)}" target="_blank" rel="noopener" data-paya-ad-click="${escapeHTML(ad.id)}"><span>${escapeHTML(ad.title || "")}</span></a></div>`;
     }).join("") : "";
+    ads.forEach(ad=>track(ad,"impression"));
+    container.querySelectorAll("[data-paya-ad-click]").forEach(link=>link.addEventListener("click",()=>{const ad=ads.find(x=>String(x.id)===link.dataset.payaAdClick);if(ad)track(ad,"click");}));
   } catch (error) {
     console.warn("Could not load adverts:", error.message);
   }
