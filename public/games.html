@@ -6,7 +6,7 @@
 <title>Paya Games | Play & Challenges</title>
 <meta name="description" content="Play Paya music games, quizzes and spin challenges. Try the clearly labelled simulated-cash demo.">
 <link rel="canonical" href="https://paya-music-ug.onrender.com/games.html">
-<link rel="stylesheet" href="/games.css?v=2">
+<link rel="stylesheet" href="/games.css?v=3">
 </head>
 <body>
 <header class="games-topbar"><a class="games-brand" href="/">PAYA <b>MUSIC UG</b></a><nav><a href="/">Music</a><a href="#games">Games</a><a href="#wallet">Demo wallet</a></nav></header>
@@ -37,9 +37,14 @@
 <div class="quiz-box"><small>DEMO CHALLENGE</small><strong>Which side do you think wins?</strong><div class="choice-list" id="matchChoices"><button type="button" data-pick="home">Home team</button><button type="button" data-pick="draw">Draw</button><button type="button" data-pick="away">Away team</button></div><p class="muted">Demo result: Home team</p></div>
 <label class="stake-label">Demo stake<input id="matchStake" type="number" min="1" step="1" value="50" inputmode="decimal"></label><button id="submitPrediction" class="gold-button" type="button" disabled>Play demo prediction</button><p id="predictionResult" class="game-result" aria-live="polite">Choose an outcome to play.</p>
 </article>
+
+<article class="game-card"><div class="game-icon">◈</div><p class="eyebrow">MEMORY CHALLENGE</p><h2>Music Memory Match</h2><p>Match the music symbols by remembering their positions. Earn free points for each completed round.</p><div id="memoryBoard" class="memory-board" aria-label="Memory matching game"></div><p id="memoryResult" class="game-result" aria-live="polite">Find all matching pairs.</p><button id="memoryRestart" class="quiet-button" type="button">Restart memory game</button></article>
+<article class="game-card"><div class="game-icon">♪</div><p class="eyebrow">RHYTHM CHALLENGE</p><h2>Beat Tap</h2><p>Tap along with the beat for 15 seconds. Your score is based on timing consistency, not money.</p><div class="beat-display"><strong id="beatScore">0</strong><span>accurate taps</span></div><button id="beatStart" class="gold-button" type="button">Start 15-second round</button><button id="beatTap" class="quiet-button" type="button" disabled>Tap the beat</button><p id="beatResult" class="game-result" aria-live="polite">Ready when you are.</p></article>
+<article class="game-card"><div class="game-icon">✎</div><p class="eyebrow">WORD PUZZLE</p><h2>Unscramble the Music Word</h2><p>Rearrange the letters to discover a music-related word. Correct answers earn free game points.</p><div class="quiz-box"><small>UNSCRAMBLE</small><strong id="scrambleLetters">—</strong><input id="scrambleAnswer" class="game-input" type="text" maxlength="24" autocomplete="off" placeholder="Type your answer"><button id="scrambleSubmit" class="gold-button" type="button">Check answer</button><button id="scrambleNext" class="quiet-button" type="button">New word</button></div><p id="scrambleResult" class="game-result" aria-live="polite"></p></article>
+<article class="game-card"><div class="game-icon">◎</div><p class="eyebrow">DAILY FREE CHALLENGE</p><h2>Daily Music Challenge</h2><p>Answer a daily music question. One free attempt per calendar day on this device.</p><div class="quiz-box"><small id="dailyDate">TODAY</small><strong id="dailyQuestion">Loading challenge…</strong><div id="dailyChoices" class="choice-list"></div></div><p id="dailyResult" class="game-result" aria-live="polite"></p></article>
 </section>
 <section class="wallet-history"><h2>Demo activity</h2><ol id="demoHistory"><li>No demo activity yet.</li></ol></section>
 <p class="games-footnote">Paya Games is currently a non-monetary simulation. All balances, stakes, wins, losses and withdrawal requests are fictional, stored locally on this device and cannot be transferred, redeemed or withdrawn as real money. No real-money gambling is enabled. Real-money services would require jurisdiction-specific legal approval, licensing, age and identity checks, responsible-play protections and approved payment partners.</p>
 </main>
-<script src="/games.js?v=2"></script>
+<script src="/games.js?v=3"></script>
 </body></html>
