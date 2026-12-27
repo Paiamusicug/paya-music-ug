@@ -1984,6 +1984,25 @@ app.get("/api/ads", async (req, res) => {
   res.json({ ads: data || [] });
 });
 
+// PUBLIC AD DELIVERY METRICS. These events are analytics only; they do not create revenue.
+app.post("/api/ads/:id/event", rateLimit({windowMs:60*1000,limit:60,standardHeaders:true,legacyHeaders:false}), async (req,res)=>{
+  const type=String(req.body.event_type||"");
+  const eventId=String(req.body.event_id||"");
+  if(!["impression","click"].includes(type)||!/^[0-9a-f-]{36}$/i.test(eventId)) return res.status(400).json({error:"Invalid advert event."});
+  try {
+    const {data:ad,error:adError}=await supabase.from("ads").select("id,placement,status,is_active").eq("id",req.params.id).eq("status","approved").eq("is_active",true).maybeSingle();
+    if(adError||!ad) return res.status(404).json({error:"Advert is not active."});
+    const {error}=await supabase.from("paya_ad_delivery_events").insert({event_id:eventId,campaign_ref:String(ad.id),event_type:type,placement:ad.placement,metadata:{ad_id:ad.id}});
+    if(error&&error.code!=="23505") throw error;
+    if(!error){
+      const column=type==="impression"?"impressions":"clicks";
+      const current=await supabase.from("ads").select(column).eq("id",ad.id).maybeSingle();
+      if(!current.error) await supabase.from("ads").update({[column]:Number(current.data?.[column]||0)+1}).eq("id",ad.id);
+    }
+    res.json({ok:true,recorded:!error});
+  } catch(error) { res.status(503).json({error:"Advert analytics are not installed yet."}); }
+});
+
 // ADMIN: PENDING ADVERTS
 app.get("/api/admin/ads", auth, owner, async (req, res) => {
   const { data, error } = await supabase
