@@ -315,6 +315,34 @@ const loginOpen = $("#loginOpen");
       loadWallet();
     }
     if (gamesCentre) gamesCentre.classList.toggle("hidden", !ownerAccess);
+    let notificationCentre=document.getElementById("payaOwnerNotificationCentre");
+    if(ownerAccess&&!notificationCentre){
+      notificationCentre=document.createElement("section");
+      notificationCentre.id="payaOwnerNotificationCentre";
+      notificationCentre.className="panel";
+      notificationCentre.innerHTML=`
+        <h3>Notify registered users</h3>
+        <p class="muted">Send an in-app announcement to all registered accounts. Email can be queued too, but delivery requires a verified email provider.</p>
+        <form id="payaBroadcastForm" class="paya-wallet-form">
+          <label>Announcement title<input name="title" maxlength="140" required></label>
+          <label>Notification type<select name="notification_type"><option value="announcement">Announcement</option><option value="new_song">New song</option><option value="new_artist">New artist</option><option value="games">Games and competitions</option><option value="promotion">Promotion</option><option value="security">Security notice</option></select></label>
+          <label>Message<textarea name="body" maxlength="2000" rows="4" required></textarea></label>
+          <label>Optional link<input name="link" maxlength="500" placeholder="/#discover or https://…"></label>
+          <label><input type="checkbox" name="send_email" value="true"> Also queue email to registered users</label>
+          <button class="gold-btn" type="submit">Send announcement</button><p id="payaBroadcastMessage" class="message" role="status"></p>
+        </form>`;
+      ownerPanel.appendChild(notificationCentre);
+      document.getElementById("payaBroadcastForm").addEventListener("submit",async event=>{
+        event.preventDefault();const form=event.currentTarget,values=Object.fromEntries(new FormData(form));
+        values.send_email=form.elements.send_email.checked;
+        const message=document.getElementById("payaBroadcastMessage");
+        try{
+          const result=await api("/api/owner/notifications/broadcast",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
+          message.textContent=result.message+" In-app: "+result.sent_in_app+". Emails queued: "+result.email_queued+".";
+          form.reset();
+        }catch(error){message.textContent=error.message;}
+      });
+    }
   }
   const newsSubmission = $("#newsSubmission");
   if (newsSubmission) newsSubmission.classList.toggle("hidden", !currentUser);
