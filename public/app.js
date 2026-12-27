@@ -278,10 +278,18 @@ const loginOpen = $("#loginOpen");
           const data = await api("/api/wallet/owner/summary");
           const rows = Object.entries(data.currency_totals || {});
           totals.innerHTML = rows.length ? rows.map(([currency,v]) => `<div class="owner-stat"><strong>${Number(v.available_minor||0).toLocaleString()} ${escapeHTML(currency)}</strong><span>Available · confirmed ${Number(v.confirmed_minor||0).toLocaleString()} · reserved ${Number(v.reserved_for_payouts_minor||0).toLocaleString()}</span></div>`).join("") : '<p class="muted">No verified earnings have been recorded yet.</p>';
-          document.getElementById("payaWalletPayoutList").innerHTML = (data.payouts||[]).map(p=>`<div class="admin-item"><strong>${Number(p.amount_minor).toLocaleString()} ${escapeHTML(p.currency)} · ${escapeHTML(p.status)}</strong><span>${escapeHTML(p.requested_at||"")}</span><small>${escapeHTML(p.note||"")}</small></div>`).join("") || '<p class="muted">No payout requests.</p>';
+          document.getElementById("payaWalletPayoutList").innerHTML = (data.payouts||[]).map(p=>`<div class="admin-item"><strong>${Number(p.amount_minor).toLocaleString()} ${escapeHTML(p.currency)} · ${escapeHTML(p.status)}</strong><span>${escapeHTML(p.requested_at||"")}</span><small>${escapeHTML(p.note||"")}</small>${["requested","approved","processing"].includes(p.status)?`<label>Next status<select data-payout-status="${escapeHTML(p.id)}">${(p.status==="requested"?["approved","rejected"]:p.status==="approved"?["processing","failed"]:["paid","failed"]).map(v=>`<option value="${v}">${v}</option>`).join("")}</select></label><label>Provider reference (required for paid)<input data-payout-reference="${escapeHTML(p.id)}" maxlength="180"></label><button type="button" data-payout-update="${escapeHTML(p.id)}">Update payout</button>`:""} </div>`).join("") || '<p class="muted">No payout requests.</p>';
           document.getElementById("payaWalletInvoiceList").innerHTML = (data.invoices||[]).map(i=>`<div class="admin-item"><strong>${escapeHTML(i.invoice_number)} · ${escapeHTML(i.status)}</strong><span>${escapeHTML(i.advertiser_name)} · ${Number(i.amount_minor).toLocaleString()} ${escapeHTML(i.currency)}</span><small>${escapeHTML(i.description)}</small></div>`).join("") || '<p class="muted">No advertiser invoices.</p>';
         } catch(error) { totals.textContent = error.message || "Wallet database not installed yet."; }
       };
+      document.getElementById("payaWalletPayoutList").addEventListener("click", async event => {
+        const button=event.target.closest("[data-payout-update]"); if(!button)return;
+        const id=button.dataset.payoutUpdate, status=document.querySelector(`[data-payout-status="${CSS.escape(id)}"]`)?.value;
+        const provider_reference=document.querySelector(`[data-payout-reference="${CSS.escape(id)}"]`)?.value||"";
+        button.disabled=true;
+        try{const result=await api(`/api/wallet/owner/payouts/${encodeURIComponent(id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status,provider_reference})});toast(result.message);await loadWallet();}
+        catch(error){toast(error.message);button.disabled=false;}
+      });
       document.getElementById("payaWalletPayoutForm").addEventListener("submit", async event => {
         event.preventDefault(); const form=event.currentTarget; const message=document.getElementById("payaWalletPayoutMessage"); const values=Object.fromEntries(new FormData(form));
         values.amount_minor=Number(values.amount_minor); values.currency=String(values.currency).toUpperCase();
