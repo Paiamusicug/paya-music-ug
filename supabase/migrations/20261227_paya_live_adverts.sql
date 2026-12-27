@@ -27,3 +27,6 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS ads_live_campaign_lookup_idx
   ON public.ads (status, is_active, placement, starts_at, ends_at);
+
+-- Preserve public visibility for already-approved legacy campaigns after migration.
+UPDATE public.ads SET is_active = true WHERE status = 'approved' AND is_active = false;
