@@ -1,4 +1,5 @@
 name: Paya MCP runtime validation
+# Runtime installation and smoke-test workflow for the isolated manager branch.
 
 on:
   push:
