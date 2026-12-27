@@ -296,7 +296,7 @@ async function mountPayaMcp(app, supabase) {
     legacyHeaders: false
   });
 
-  app.use("/mcp", limiter, (req, res, next) => {
+  app.all("/mcp", limiter, (req, res) => {
     const match = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
     const token = match ? match[1].trim() : "";
     const access = getAccessLevel(req);
