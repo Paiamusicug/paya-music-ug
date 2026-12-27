@@ -244,19 +244,57 @@ const loginOpen = $("#loginOpen");
       gamesCentre.id = "payaOwnerGamesCentre";
       gamesCentre.className = "panel";
       gamesCentre.innerHTML = `
-        <h3>Paya Owner Centre · Games & Revenue</h3>
-        <p class="muted">Owner control room shortcuts and verified system status.</p>
-        <div class="owner-stats-grid">
-          <div class="owner-stat"><strong>7</strong><span>Game experiences in development</span></div>
-          <div class="owner-stat"><strong>DEMO</strong><span>Game balances · no cash value</span></div>
-          <div class="owner-stat"><strong>NOT CONNECTED</strong><span>Real payment provider</span></div>
-          <div class="owner-stat"><strong>NOT LIVE</strong><span>Cash withdrawals and real-money play</span></div>
-        </div>
+        <h3>Paya Wallet · Owner Financial Centre</h3>
+        <p class="muted">Verified revenue ledger, advertiser invoices and payout requests. All totals are separated by currency.</p>
+        <div id="payaWalletProviderStatus" class="owner-stats-grid"><div class="owner-stat"><strong>NOT CONNECTED</strong><span>Payment provider</span></div><div class="owner-stat"><strong>DISABLED</strong><span>Real-money games</span></div></div>
+        <div id="payaWalletTotals"><p class="muted">Loading verified wallet totals…</p></div>
+        <h4>Owner payout request</h4>
+        <form id="payaWalletPayoutForm" class="paya-wallet-form">
+          <label>Amount in currency minor units<input name="amount_minor" type="number" min="1" step="1" required placeholder="e.g. 50000"></label>
+          <label>Currency<input name="currency" maxlength="3" minlength="3" value="UGX" required></label>
+          <label>Saved payout destination reference<input name="destination_reference" maxlength="180" required placeholder="Reference only — no PINs or passwords"></label>
+          <button class="gold-btn" type="submit">Request payout</button><p id="payaWalletPayoutMessage" class="message" role="status"></p>
+        </form>
+        <h4>Recent payout requests</h4><div id="payaWalletPayoutList"><p class="muted">Loading payout requests…</p></div>
+        <h4>Advertiser invoice</h4>
+        <form id="payaWalletInvoiceForm" class="paya-wallet-form">
+          <label>Advertiser / company<input name="advertiser_name" maxlength="140" required></label>
+          <label>Advertiser email<input name="advertiser_email" type="email" maxlength="180"></label>
+          <label>Campaign reference<input name="campaign_ref" maxlength="120"></label>
+          <label>Description<input name="description" maxlength="1000" required></label>
+          <label>Amount in currency minor units<input name="amount_minor" type="number" min="1" step="1" required></label>
+          <label>Currency<input name="currency" maxlength="3" minlength="3" value="UGX" required></label>
+          <button class="gold-btn" type="submit">Save invoice draft</button><p id="payaWalletInvoiceMessage" class="message" role="status"></p>
+        </form>
+        <h4>Recent advertiser invoices</h4><div id="payaWalletInvoiceList"><p class="muted">Loading invoices…</p></div>
         <p><a class="gold-btn" href="/games.html">Open Paya Games Centre →</a></p>
-        <p class="muted">Music Memory Match, Beat Tap, Unscramble the Music Word and Daily Music Challenge award free points only. Spin, Guess the Song, Music Quiz and Match Predictor remain simulated-cash practice games.</p>
-        <p class="muted">Real advertiser receipts, ad-network settlements, withdrawal requests and payout reconciliation still require secure server-side integration and an approved payment provider. Do not treat demo balances or download counts as income.</p>
+        <h4>Saved game account & scores</h4><div id="payaWalletGameStatus"><p class="muted">Game scores are saved for signed-in players. Real cash prizes remain disabled.</p></div>
+        <p class="muted">Payment provider is not connected. Invoice drafts do not collect money. A payout request does not send money. Only signed provider confirmations may credit revenue. Real-money games remain disabled pending licensing and payment approvals.</p>
       `;
       ownerPanel.appendChild(gamesCentre);
+      const loadWallet = async () => {
+        const totals = document.getElementById("payaWalletTotals");
+        try {
+          const data = await api("/api/wallet/owner/summary");
+          const rows = Object.entries(data.currency_totals || {});
+          totals.innerHTML = rows.length ? rows.map(([currency,v]) => `<div class="owner-stat"><strong>${Number(v.available_minor||0).toLocaleString()} ${escapeHTML(currency)}</strong><span>Available · confirmed ${Number(v.confirmed_minor||0).toLocaleString()} · reserved ${Number(v.reserved_for_payouts_minor||0).toLocaleString()}</span></div>`).join("") : '<p class="muted">No verified earnings have been recorded yet.</p>';
+          document.getElementById("payaWalletPayoutList").innerHTML = (data.payouts||[]).map(p=>`<div class="admin-item"><strong>${Number(p.amount_minor).toLocaleString()} ${escapeHTML(p.currency)} · ${escapeHTML(p.status)}</strong><span>${escapeHTML(p.requested_at||"")}</span><small>${escapeHTML(p.note||"")}</small></div>`).join("") || '<p class="muted">No payout requests.</p>';
+          document.getElementById("payaWalletInvoiceList").innerHTML = (data.invoices||[]).map(i=>`<div class="admin-item"><strong>${escapeHTML(i.invoice_number)} · ${escapeHTML(i.status)}</strong><span>${escapeHTML(i.advertiser_name)} · ${Number(i.amount_minor).toLocaleString()} ${escapeHTML(i.currency)}</span><small>${escapeHTML(i.description)}</small></div>`).join("") || '<p class="muted">No advertiser invoices.</p>';
+        } catch(error) { totals.textContent = error.message || "Wallet database not installed yet."; }
+      };
+      document.getElementById("payaWalletPayoutForm").addEventListener("submit", async event => {
+        event.preventDefault(); const form=event.currentTarget; const message=document.getElementById("payaWalletPayoutMessage"); const values=Object.fromEntries(new FormData(form));
+        values.amount_minor=Number(values.amount_minor); values.currency=String(values.currency).toUpperCase();
+        try { const result=await api("/api/wallet/owner/payouts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)}); message.textContent=result.message; form.reset(); await loadWallet(); }
+        catch(error){message.textContent=error.message;}
+      });
+      document.getElementById("payaWalletInvoiceForm").addEventListener("submit", async event => {
+        event.preventDefault(); const form=event.currentTarget; const message=document.getElementById("payaWalletInvoiceMessage"); const values=Object.fromEntries(new FormData(form));
+        values.amount_minor=Number(values.amount_minor); values.currency=String(values.currency).toUpperCase();
+        try { const result=await api("/api/wallet/owner/invoices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)}); message.textContent=result.message; form.reset(); await loadWallet(); }
+        catch(error){message.textContent=error.message;}
+      });
+      loadWallet();
     }
     if (gamesCentre) gamesCentre.classList.toggle("hidden", !ownerAccess);
   }
