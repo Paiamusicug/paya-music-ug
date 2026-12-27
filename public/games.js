@@ -1,48 +1,42 @@
 (() => {
-  const POINTS_KEY="paya_free_game_points_v1";
-  let points=Number(localStorage.getItem(POINTS_KEY)||0);
-  const $=id=>document.getElementById(id);
-  const updatePoints=()=>{$("totalPoints").textContent=points.toLocaleString();localStorage.setItem(POINTS_KEY,String(points));};
-  const award=n=>{points+=n;updatePoints();};
-  updatePoints();
-  $("resetPoints").addEventListener("click",()=>{if(confirm("Reset the game points saved on this device?")){points=0;updatePoints();}});
-  $("spinButton").addEventListener("click",()=>{
-    const button=$("spinButton"),wheel=$("spinWheel");
-    if(button.disabled)return;
-    button.disabled=true;wheel.classList.remove("spinning");wheel.style.transform="rotate(0deg)";
-    const prize=[5,10,15,20,25,30][Math.floor(Math.random()*6)];
-    requestAnimationFrame(()=>{wheel.classList.add("spinning");wheel.style.transform="rotate("+(1440+Math.floor(Math.random()*360)+prize*6)+"deg)";});
-    setTimeout(()=>{award(prize);$("spinResult").textContent="You collected "+prize+" free points!";button.disabled=false;},3100);
-  });
-  let catalogue=[],songQuestion=null;
-  async function loadSongs(){
-    try{const response=await fetch("/api/songs");if(!response.ok)throw Error();const data=await response.json();catalogue=(data.songs||[]).filter(s=>s.title&&s.artist);newSongQuestion();}
-    catch{$("songArtist").textContent="Song catalogue unavailable";$("songChoices").innerHTML='<p class="muted">Please try again later.</p>';}
-  }
-  function newSongQuestion(){
-    if(catalogue.length<4){$("songArtist").textContent="More songs needed";$("songChoices").innerHTML='<p class="muted">The Paya catalogue needs at least four songs for this challenge.</p>';return;}
-    songQuestion=catalogue[Math.floor(Math.random()*catalogue.length)];
-    const options=[songQuestion,...catalogue.filter(s=>String(s.id)!==String(songQuestion.id)).sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5);
-    $("songArtist").textContent=songQuestion.artist;
-    $("songChoices").innerHTML=options.map(s=>'<button type="button" data-song="'+String(s.id).replace(/"/g,"&quot;")+'">'+escapeText(s.title)+'</button>').join("");
-    $("songResult").textContent="";
-    $("songChoices").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{
-      $("songChoices").querySelectorAll("button").forEach(b=>b.disabled=true);
-      if(String(btn.dataset.song)===String(songQuestion.id)){award(10);btn.classList.add("selected");$("songResult").textContent="Correct! +10 points.";}
-      else{$("songResult").textContent="Not quite. The song was "+songQuestion.title+". Try another question.";}
-    }));
-  }
-  function escapeText(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-  $("nextSong").addEventListener("click",newSongQuestion);loadSongs();
-  const questions=[
-    {q:"Which instrument usually has black and white keys?",a:["Piano","Drum kit","Trumpet","Violin"],correct:0},
-    {q:"What does a DJ commonly use to mix tracks?",a:["Turntables or DJ controller","Telescope","Microscope","Paintbrush"],correct:0},
-    {q:"Which term means the speed of a song?",a:["Tempo","Cover art","Remix","Verse"],correct:0},
-    {q:"Which part of a song is commonly repeated?",a:["Chorus","Bridge only","Intro silence","Outro fade"],correct:0}
-  ];let qIndex=-1;
-  function nextTrivia(){qIndex=(qIndex+1)%questions.length;const q=questions[qIndex];$("triviaCount").textContent="QUESTION "+(qIndex+1)+" OF "+questions.length;$("triviaQuestion").textContent=q.q;$("triviaChoices").innerHTML=q.a.map((a,i)=>'<button type="button" data-answer="'+i+'">'+a+'</button>').join("");$("triviaResult").textContent="";$("triviaChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{$("triviaChoices").querySelectorAll("button").forEach(x=>x.disabled=true);if(Number(b.dataset.answer)===q.correct){award(5);$("triviaResult").textContent="Correct! +5 points.";}else{$("triviaResult").textContent="Good try. The correct answer is "+q.a[q.correct]+".";}}));}
-  $("nextTrivia").addEventListener("click",nextTrivia);nextTrivia();
-  let prediction="";
-  $("matchChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{prediction=b.dataset.pick;$("matchChoices").querySelectorAll("button").forEach(x=>x.classList.toggle("selected",x===b));$("submitPrediction").disabled=false;}));
-  $("submitPrediction").addEventListener("click",()=>{if(!prediction)return;$("submitPrediction").disabled=true;if(prediction==="home"){award(5);$("predictionResult").textContent="Correct demo prediction! +5 points.";}else{$("predictionResult").textContent="Not this time. The demo result was Home team. No points were lost."; }prediction="";$("matchChoices").querySelectorAll("button").forEach(x=>x.classList.remove("selected"));});
+"use strict";
+const $=id=>document.getElementById(id);
+const KEY="paya_games_demo_wallet_v1", POINTS_KEY="paya_free_game_points_v1";
+const currencies=[
+ ["UGX","Ugandan Shilling"],["KES","Kenyan Shilling"],["TZS","Tanzanian Shilling"],["RWF","Rwandan Franc"],["NGN","Nigerian Naira"],["GHS","Ghanaian Cedi"],["ZAR","South African Rand"],["USD","US Dollar"],["GBP","British Pound"],["EUR","Euro"],["CAD","Canadian Dollar"],["AUD","Australian Dollar"],["NZD","New Zealand Dollar"],["INR","Indian Rupee"],["PKR","Pakistani Rupee"],["BDT","Bangladeshi Taka"],["AED","UAE Dirham"],["SAR","Saudi Riyal"],["QAR","Qatari Riyal"],["JPY","Japanese Yen"],["CNY","Chinese Yuan"],["HKD","Hong Kong Dollar"],["SGD","Singapore Dollar"],["MYR","Malaysian Ringgit"],["IDR","Indonesian Rupiah"],["PHP","Philippine Peso"],["THB","Thai Baht"],["TRY","Turkish Lira"],["CHF","Swiss Franc"],["SEK","Swedish Krona"],["NOK","Norwegian Krone"],["DKK","Danish Krone"],["BRL","Brazilian Real"],["MXN","Mexican Peso"],["XOF","West African CFA Franc"],["XAF","Central African CFA Franc"]
+];
+let state;try{state=JSON.parse(localStorage.getItem(KEY)||"{}")}catch{state={}}
+if(!state.balances)state.balances={};if(!Array.isArray(state.history))state.history=[];
+let currency=currencies.some(c=>c[0]===state.currency)?state.currency:"UGX";
+let points=Number(localStorage.getItem(POINTS_KEY)||0);
+const money=n=>{try{return new Intl.NumberFormat(undefined,{style:"currency",currency,maximumFractionDigits:2}).format(n)}catch{return currency+" "+Number(n).toFixed(2)}};
+const balance=()=>Number(state.balances[currency]||0);
+function save(){state.currency=currency;localStorage.setItem(KEY,JSON.stringify(state));}
+function log(message){state.history.unshift({message,currency,at:new Date().toLocaleString()});state.history=state.history.slice(0,20);save();renderHistory();}
+function renderWallet(){$("cashBalance").textContent=money(balance());$("currencyName").textContent=currencies.find(c=>c[0]===currency)?.[1]||currency;renderHistory();}
+function renderHistory(){$("demoHistory").innerHTML=state.history.length?state.history.map(x=>"<li>"+escapeText(x.message)+" <small>"+escapeText(x.currency)+" · "+escapeText(x.at)+"</small></li>").join(""):"<li>No demo activity yet.</li>";}
+function setBalance(n){state.balances[currency]=Math.round(n*100)/100;save();renderWallet();}
+function amount(id){const n=Number($(id).value);return Number.isFinite(n)&&n>0&&n<=100000000?n:0;}
+function notify(id,msg){$(id).textContent=msg;}
+function debit(n){if(!n||balance()<n)return false;setBalance(balance()-n);return true;}
+function credit(n){setBalance(balance()+n);}
+function updatePoints(){$("totalPoints").textContent=points.toLocaleString();localStorage.setItem(POINTS_KEY,String(points));}
+function award(n){points+=n;updatePoints();}
+function escapeText(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+currencies.forEach(([code,name])=>{const o=document.createElement("option");o.value=code;o.textContent=code+" — "+name;$("currencySelect").appendChild(o);});
+$("currencySelect").value=currency;$("currencySelect").addEventListener("change",e=>{currency=e.target.value;save();renderWallet();notify("walletMessage","Showing your "+currency+" demo wallet. Each currency has a separate simulated balance.");});
+$("demoDeposit").addEventListener("click",()=>{const n=amount("demoAmount");if(!n)return notify("walletMessage","Enter a valid demo deposit amount.");credit(n);log("Demo deposit added: "+money(n));notify("walletMessage","Demo deposit successful. No real payment was made.");});
+$("demoWithdraw").addEventListener("click",()=>{const n=amount("demoAmount");if(!n)return notify("walletMessage","Enter a valid demo withdrawal amount.");if(!debit(n))return notify("walletMessage","Insufficient demo balance for this simulated withdrawal.");log("Demo withdrawal request: "+money(n));notify("walletMessage","Demo withdrawal request recorded locally. No money was sent.");});
+$("resetPoints").addEventListener("click",()=>{if(confirm("Reset free points on this device?")){points=0;updatePoints();}});
+renderWallet();updatePoints();
+$("spinButton").addEventListener("click",()=>{const stake=amount("spinStake");if(!stake)return notify("spinResult","Enter a valid demo stake.");if(!debit(stake))return notify("spinResult","Insufficient demo balance. Add demo funds first.");const btn=$("spinButton"),wheel=$("spinWheel");btn.disabled=true;wheel.classList.remove("spinning");wheel.style.transform="rotate(0deg)";const outcomes=[0,0,0.5,1,1.5,2,3],mult=outcomes[Math.floor(Math.random()*outcomes.length)];requestAnimationFrame(()=>{wheel.classList.add("spinning");wheel.style.transform="rotate("+(1440+Math.floor(Math.random()*360))+"deg)";});setTimeout(()=>{const returned=stake*mult;if(returned)credit(returned);const net=returned-stake;const message=mult===0?"No prize this time. You lost "+money(stake)+".": "You won "+money(returned)+" back ("+(net>=0?"+":"")+money(net)+" net).";notify("spinResult",message+" Demo only.");log("Spin: stake "+money(stake)+", return "+money(returned));btn.disabled=false;},3100);});
+let catalogue=[],songQuestion=null,songAnswered=false;
+async function loadSongs(){try{const r=await fetch("/api/songs");if(!r.ok)throw Error();const data=await r.json();catalogue=(data.songs||data||[]).filter(s=>s.title&&s.artist);newSongQuestion();}catch{$("songArtist").textContent="Song catalogue unavailable";$("songChoices").innerHTML='<p class="muted">Try again later.</p>';}}
+function newSongQuestion(){songAnswered=false;if(catalogue.length<4){$("songArtist").textContent="More songs needed";$("songChoices").innerHTML='<p class="muted">At least four songs are needed.</p>';return;}songQuestion=catalogue[Math.floor(Math.random()*catalogue.length)];const opts=[songQuestion,...catalogue.filter(s=>String(s.id)!==String(songQuestion.id)).sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5);$("songArtist").textContent=songQuestion.artist;$("songChoices").innerHTML=opts.map(s=>'<button type="button" data-song="'+escapeText(s.id)+'">'+escapeText(s.title)+'</button>').join("");$("songResult").textContent="Choose the correct song. The demo entry fee is charged when you answer."; $("songChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{if(songAnswered)return;const stake=amount("songStake");if(!stake)return notify("songResult","Enter a valid demo entry fee.");if(!debit(stake))return notify("songResult","Insufficient demo balance.");songAnswered=true;$("songChoices").querySelectorAll("button").forEach(x=>x.disabled=true);if(String(b.dataset.song)===String(songQuestion.id)){const prize=stake*3;credit(prize);b.classList.add("selected");notify("songResult","Correct! Demo prize returned: "+money(prize)+". Net gain: "+money(prize-stake)+".");log("Guess the Song: entry "+money(stake)+", demo prize "+money(prize));}else{notify("songResult","Incorrect. You lost the demo entry fee of "+money(stake)+". Correct answer: "+songQuestion.title+".");log("Guess the Song: lost demo entry "+money(stake));}}));}
+$("nextSong").addEventListener("click",newSongQuestion);loadSongs();
+const questions=[{q:"Which instrument usually has black and white keys?",a:["Piano","Drum kit","Trumpet","Violin"],c:0},{q:"What does a DJ commonly use to mix tracks?",a:["Turntables or DJ controller","Telescope","Microscope","Paintbrush"],c:0},{q:"Which term means the speed of a song?",a:["Tempo","Cover art","Remix","Verse"],c:0},{q:"Which part of a song is commonly repeated?",a:["Chorus","Bridge only","Intro silence","Outro fade"],c:0},{q:"Which tool captures a singer's voice?",a:["Microphone","Amplifier only","Speaker stand","Metronome"],c:0}];let qi=-1,quizAnswered=false;
+function nextTrivia(){qi=(qi+1)%questions.length;quizAnswered=false;const q=questions[qi];$("triviaCount").textContent="QUESTION "+(qi+1)+" OF "+questions.length;$("triviaQuestion").textContent=q.q;$("triviaChoices").innerHTML=q.a.map((a,i)=>'<button type="button" data-answer="'+i+'">'+a+'</button>').join("");$("triviaResult").textContent="Choose an answer. The demo entry fee is charged when you answer.";$("triviaChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{if(quizAnswered)return;const stake=amount("quizStake");if(!stake)return notify("triviaResult","Enter a valid demo entry fee.");if(!debit(stake))return notify("triviaResult","Insufficient demo balance.");quizAnswered=true;$("triviaChoices").querySelectorAll("button").forEach(x=>x.disabled=true);if(Number(b.dataset.answer)===q.c){const prize=stake*2.5;credit(prize);b.classList.add("selected");notify("triviaResult","Correct! Demo prize: "+money(prize)+". Net gain: "+money(prize-stake)+".");log("Music Quiz: entry "+money(stake)+", demo prize "+money(prize));}else{notify("triviaResult","Incorrect. You lost the demo entry fee of "+money(stake)+". Correct answer: "+q.a[q.c]+".");log("Music Quiz: lost demo entry "+money(stake));}}));}
+$("nextTrivia").addEventListener("click",nextTrivia);nextTrivia();
+let prediction="";$("matchChoices").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{prediction=b.dataset.pick;$("matchChoices").querySelectorAll("button").forEach(x=>x.classList.toggle("selected",x===b));$("submitPrediction").disabled=false;}));
+$("submitPrediction").addEventListener("click",()=>{const stake=amount("matchStake");if(!prediction)return;if(!stake)return notify("predictionResult","Enter a valid demo stake.");if(!debit(stake))return notify("predictionResult","Insufficient demo balance.");$("submitPrediction").disabled=true;if(prediction==="home"){const prize=stake*2;credit(prize);notify("predictionResult","Correct demo prediction! Demo return: "+money(prize)+".");log("Match Predictor: stake "+money(stake)+", demo return "+money(prize));}else{notify("predictionResult","Not this time. You lost "+money(stake)+" demo cash. The fictional result was Home team.");log("Match Predictor: lost demo stake "+money(stake));}prediction="";$("matchChoices").querySelectorAll("button").forEach(x=>x.classList.remove("selected"));});
 })();
