@@ -468,6 +468,37 @@ app.get("/api/wallet/games/me", auth, async (req,res) => {
 });
 
 
+async function notifyRegisteredUsers({title,body,notification_type="announcement",link=null,source_key=null,email=false}) {
+  let count=0,emailQueued=0;
+  for(let offset=0;;offset+=500){
+    const {data:users,error}=await supabase.from("users").select("id,email").order("id").range(offset,offset+499);
+    if(error)throw error;
+    if(!users||!users.length)break;
+    const ids=users.map(u=>u.id);
+    const {data:prefs,error:prefsError}=await supabase.from("paya_notification_preferences").select("user_id,in_app_enabled,email_enabled").in("user_id",ids);
+    if(prefsError)throw prefsError;
+    const prefMap=new Map((prefs||[]).map(p=>[String(p.user_id),p]));
+    const inApp=users.filter(u=>prefMap.get(String(u.id))?.in_app_enabled!==false);
+    if(inApp.length){
+      const rows=inApp.map(u=>({user_id:u.id,title,body,notification_type,link,source_key}));
+      const {error:insertError}=await supabase.from("paya_notifications").insert(rows);
+      if(insertError)throw insertError;
+      count+=rows.length;
+    }
+    if(email){
+      const recipients=users.filter(u=>u.email && prefMap.get(String(u.id))?.email_enabled===true && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email));
+      if(recipients.length){
+        const rows=recipients.map(u=>({user_id:u.id,recipient_email:u.email,subject:title,body,source_key}));
+        const {error:emailError}=await supabase.from("paya_email_outbox").insert(rows);
+        if(emailError)throw emailError;
+        emailQueued+=rows.length;
+      }
+    }
+    if(users.length<500)break;
+  }
+  return {inAppCount:count,emailQueued};
+}
+
 /* PAYA REGISTERED-USER NOTIFICATIONS */
 app.get("/api/notifications", auth, async (req,res)=>{
  try {
@@ -500,26 +531,8 @@ app.post("/api/owner/notifications/broadcast",auth,managementViewer,async(req,re
   if(!title||!body)return res.status(400).json({error:"Announcement title and message are required."});
   if(link && !link.startsWith("/") && !/^https:\/\//i.test(link))return res.status(400).json({error:"Link must be an internal path or HTTPS URL."});
   const sourceKey="broadcast:"+crypto.randomUUID();
-  let total=0,emailQueued=0;
-  for(let offset=0;;offset+=500){
-   const {data:users,error}=await supabase.from("users").select("id,email").order("id").range(offset,offset+499);
-   if(error)throw error;
-   if(!users||!users.length)break;
-   const notifications=users.map(u=>({user_id:u.id,title,body,notification_type:type,link,source_key:sourceKey}));
-   const {error:insertError}=await supabase.from("paya_notifications").insert(notifications);
-   if(insertError)throw insertError;
-   total+=users.length;
-   if(emailRequested){
-    const emails=users.filter(u=>u.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email)).map(u=>({user_id:u.id,recipient_email:u.email,subject:title,body,source_key:sourceKey}));
-    if(emails.length){
-     const {error:emailError}=await supabase.from("paya_email_outbox").insert(emails);
-     if(emailError)throw emailError;
-     emailQueued+=emails.length;
-    }
-   }
-   if(users.length<500)break;
-  }
-  res.status(201).json({sent_in_app:total,email_queued:emailQueued,email_status:emailRequested?"queued_not_sent_provider_required":"not_requested",message:"In-app notifications have been created for registered accounts. Email messages are queued only; they will not be delivered until Paya connects and verifies an email provider."});
+  const result=await notifyRegisteredUsers({title,body,notification_type:type,link,source_key:sourceKey,email:emailRequested});
+  res.status(201).json({sent_in_app:result.inAppCount,email_queued:result.emailQueued,email_status:emailRequested?"queued_not_sent_provider_required":"not_requested",message:"In-app notifications have been created for users who have enabled them. Email is queued only for users who opted in, and is not delivered until Paya connects and verifies an email provider."});
  } catch(error){console.error("Paya notification broadcast failed:",error.message);res.status(503).json({error:"Could not complete the broadcast. Check the notifications migration and retry."});}
 });
 // REGISTER
