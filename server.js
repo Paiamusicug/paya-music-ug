@@ -1692,8 +1692,9 @@ app.post("/api/ads", async (req, res) => {
 app.get("/api/ads", async (req, res) => {
   const { data, error } = await supabase
     .from("ads")
-    .select("id, business_name, title, description, image_url, target_url, placement")
-    .eq("status", "approved");
+    .select("id, business_name, title, description, image_url, target_url, placement, media_type, video_url, audio_url")
+    .eq("status", "approved")
+    .eq("is_active", true);
 
   if (error) {
     return res.status(500).json({
@@ -1705,7 +1706,7 @@ app.get("/api/ads", async (req, res) => {
 });
 
 // ADMIN: PENDING ADVERTS
-app.get("/api/admin/ads", auth, admin, async (req, res) => {
+app.get("/api/admin/ads", auth, owner, async (req, res) => {
   const { data, error } = await supabase
     .from("ads")
     .select("*")
@@ -1722,7 +1723,7 @@ app.get("/api/admin/ads", auth, admin, async (req, res) => {
 });
 
 // ADMIN: REVIEW ADVERT
-app.patch("/api/admin/ads/:id", auth, admin, async (req, res) => {
+app.patch("/api/admin/ads/:id", auth, owner, async (req, res) => {
   const { status } = req.body;
 
   if (!["approved", "rejected"].includes(status)) {
@@ -1733,7 +1734,7 @@ app.patch("/api/admin/ads/:id", auth, admin, async (req, res) => {
 
   const { data, error } = await supabase
     .from("ads")
-    .update({ status })
+    .update({ status, is_active: status === "approved" })
     .eq("id", req.params.id)
     .select()
     .single();
