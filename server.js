@@ -333,6 +333,140 @@ function owner(req, res, next) {
   next();
 }
 
+
+/* PAYA WALLET v2 — all money and game records are server-side.
+   Provider webhook routes are intentionally not exposed until a verified provider adapter exists. */
+function validCurrency(value) { return /^[A-Z]{3}$/.test(String(value || "")); }
+function minorAmount(value) {
+  const amount = Number(value);
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= 100000000000 ? amount : 0;
+}
+function walletOwner(req, res, next) {
+  if (String(req.user.role || "").toLowerCase() !== "owner") {
+    return res.status(403).json({ error: "Only the Paya Owner can access wallet balances and payout controls." });
+  }
+  next();
+}
+
+app.get("/api/wallet/owner/summary", auth, walletOwner, async (req, res) => {
+  try {
+    const [ledger, payouts, invoices] = await Promise.all([
+      supabase.from("paya_earnings_ledger").select("id,source,amount_minor,currency,status,description,occurred_at,confirmed_at").order("occurred_at",{ascending:false}).range(0,9999),
+      supabase.from("paya_wallet_payout_requests").select("id,amount_minor,currency,status,requested_at,updated_at,completed_at,provider_reference,note").order("requested_at",{ascending:false}).limit(100),
+      supabase.from("paya_advertiser_invoices").select("id,invoice_number,advertiser_name,description,amount_minor,currency,status,due_at,created_at,paid_at").order("created_at",{ascending:false}).limit(100)
+    ]);
+    for (const result of [ledger,payouts,invoices]) if (result.error) throw result.error;
+    const totals = {};
+    for (const row of ledger.data || []) {
+      const c = String(row.currency || "UGX");
+      if (!totals[c]) totals[c] = { confirmed_minor:0, pending_minor:0, entries:0 };
+      totals[c].entries++;
+      if (row.status === "confirmed") totals[c].confirmed_minor += Number(row.amount_minor || 0);
+      if (row.status === "pending") totals[c].pending_minor += Number(row.amount_minor || 0);
+    }
+    for (const [c,t] of Object.entries(totals)) {
+      const reserved = (payouts.data || []).filter(p=>p.currency===c && ["requested","approved","processing"].includes(p.status)).reduce((n,p)=>n+Number(p.amount_minor||0),0);
+      t.reserved_for_payouts_minor = reserved;
+      t.available_minor = t.confirmed_minor - reserved;
+    }
+    res.json({ currency_totals:totals, ledger:ledger.data||[], payouts:payouts.data||[], invoices:invoices.data||[], payment_provider:{configured:false,status:"not_connected"}, real_money_games:{enabled:false,status:"licensing_and_provider_required"} });
+  } catch (error) {
+    console.error("Paya wallet summary failed:",error.message);
+    res.status(503).json({error:"Paya Wallet database is not installed or unavailable. No balance has been changed."});
+  }
+});
+
+app.post("/api/wallet/owner/payouts", auth, walletOwner, async (req,res) => {
+  try {
+    const amount_minor=minorAmount(req.body.amount_minor), currency=String(req.body.currency||"").toUpperCase();
+    if(!amount_minor || !validCurrency(currency)) return res.status(400).json({error:"Enter a valid amount in minor units and a three-letter currency."});
+    const destination=String(req.body.destination_reference||"").trim().slice(0,180);
+    if(!destination) return res.status(400).json({error:"Enter a saved payout destination reference. Do not send card PINs or passwords."});
+    const {data,error}=await supabase.rpc("paya_create_wallet_payout",{p_owner_user_id:req.user.id,p_amount_minor:amount_minor,p_currency:currency,p_destination_reference:destination});
+    if(error) throw error;
+    res.status(201).json({payout:data,message:"Payout request recorded. This does not transfer money; provider connection and manual processing are still required."});
+  } catch(error) {
+    const message=String(error.message||"");
+    res.status(400).json({error:message.includes("Insufficient")?message:"Could not create payout request. Confirm the wallet migration is installed and the balance is cleared."});
+  }
+});
+
+app.get("/api/wallet/owner/payouts", auth, walletOwner, async (req,res) => {
+  const {data,error}=await supabase.from("paya_wallet_payout_requests").select("*").order("requested_at",{ascending:false}).limit(200);
+  if(error) return res.status(503).json({error:"Payout request records are not available yet."});
+  res.json({payouts:data||[]});
+});
+
+app.patch("/api/wallet/owner/payouts/:id", auth, walletOwner, async (req,res) => {
+  const status=String(req.body.status||"");
+  if(!["approved","rejected","processing","paid","failed"].includes(status)) return res.status(400).json({error:"Invalid payout status."});
+  try {
+    const {data,error}=await supabase.rpc("paya_update_wallet_payout",{
+      p_payout_id:req.params.id,p_next_status:status,
+      p_provider_reference:String(req.body.provider_reference||"").slice(0,180)||null,
+      p_note:String(req.body.note||"").slice(0,500)||null,p_reviewer:req.user.id
+    });
+    if(error) throw error;
+    res.json({payout:data,message:status==="paid"?"Payout marked paid and recorded in the ledger. Only do this after confirming the real provider transfer.":"Payout status updated."});
+  } catch(error) { res.status(400).json({error:error.message||"Could not update payout."}); }
+});
+
+app.post("/api/wallet/owner/invoices", auth, paymentManager, async (req,res) => {
+  try {
+    const advertiser_name=String(req.body.advertiser_name||"").trim().slice(0,140);
+    const description=String(req.body.description||"").trim().slice(0,1000);
+    const amount_minor=minorAmount(req.body.amount_minor),currency=String(req.body.currency||"").toUpperCase();
+    if(!advertiser_name||!description||!amount_minor||!validCurrency(currency)) return res.status(400).json({error:"Advertiser, description, amount and currency are required."});
+    const invoice_number="PAYA-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomBytes(3).toString("hex").toUpperCase();
+    const {data,error}=await supabase.from("paya_advertiser_invoices").insert({
+      invoice_number,advertiser_name,advertiser_email:String(req.body.advertiser_email||"").trim().slice(0,180)||null,
+      description,amount_minor,currency,status:"draft",campaign_ref:String(req.body.campaign_ref||"").slice(0,120)||null,
+      due_at:req.body.due_at||null,created_by:req.user.id
+    }).select("*").single();
+    if(error) throw error;
+    res.status(201).json({invoice:data,message:"Invoice saved as draft. It does not accept payment until a verified provider is connected and the Owner issues it."});
+  } catch(error) { res.status(400).json({error:"Could not create advertiser invoice. Confirm the wallet migration is installed."}); }
+});
+
+app.patch("/api/wallet/owner/invoices/:id/issue", auth, owner, async (req,res) => {
+  const {data,error}=await supabase.from("paya_advertiser_invoices").update({status:"issued"}).eq("id",req.params.id).eq("status","draft").select("*").maybeSingle();
+  if(error||!data) return res.status(400).json({error:"Invoice could not be issued. Check that it is a draft and the wallet migration is installed."});
+  res.json({invoice:data,message:"Invoice issued for tracking. Payment collection is not enabled until a provider is connected."});
+});
+
+app.post("/api/wallet/games/score", auth, async (req,res) => {
+  try {
+    const allowed={memory_match:{max:6,points:n=>n===6?30:0},beat_tap:{max:80,points:n=>Math.min(40,Math.floor(n/2))},word_scramble:{max:1,points:n=>n===1?10:0},daily_challenge:{max:1,points:n=>n===1?20:0}};
+    const key=String(req.body.game_key||""),config=allowed[key],score=Number(req.body.score);
+    if(!config||!Number.isInteger(score)||score<0||score>config.max) return res.status(400).json({error:"Invalid game score."});
+    const points_awarded=config.points(score);
+    const metadata=req.body.metadata&&typeof req.body.metadata==="object"?req.body.metadata:{};
+    if(key==="daily_challenge" && !/^\d{4}-\d{2}-\d{2}$/.test(String(metadata.daily_date||""))) return res.status(400).json({error:"Daily challenge date is required."});
+    if(key==="daily_challenge"){
+      const {data:existing,error:lookupError}=await supabase.from("paya_game_scores").select("id").eq("user_id",req.user.id).eq("game_key",key).contains("metadata",{daily_date:String(metadata.daily_date)}).maybeSingle();
+      if(lookupError) throw lookupError;
+      if(existing) return res.status(409).json({error:"You have already submitted today's daily challenge."});
+    }
+    const {data,error}=await supabase.rpc("paya_record_game_score",{p_user_id:req.user.id,p_game_key:key,p_score:score,p_points_awarded, p_metadata:metadata});
+    if(error) throw error;
+    res.status(201).json({profile:data,score,points_awarded});
+  } catch(error) {
+    const msg=String(error.message||"");
+    res.status(msg.includes("already")?409:503).json({error:msg.includes("already")?msg:"Game history is not ready. Please try again later."});
+  }
+});
+
+app.get("/api/wallet/games/me", auth, async (req,res) => {
+  try {
+    const [profile,scores]=await Promise.all([
+      supabase.from("paya_game_profiles").select("*").eq("user_id",req.user.id).maybeSingle(),
+      supabase.from("paya_game_scores").select("id,game_key,score,points_awarded,created_at,metadata").eq("user_id",req.user.id).order("created_at",{ascending:false}).limit(50)
+    ]);
+    if(profile.error||scores.error) throw profile.error||scores.error;
+    res.json({profile:profile.data||{total_free_points:0,games_played:0},scores:scores.data||[]});
+  } catch(error) { res.status(503).json({error:"Saved game accounts are not installed yet. Free games still work locally."}); }
+});
+
 // REGISTER
 app.post("/api/register", async (req, res) => {
   try {
