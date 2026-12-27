@@ -297,10 +297,13 @@ async function mountPayaMcp(app, supabase) {
     legacyHeaders: false
   });
 
-  app.all("/mcp", limiter, (req, res, next) => {
+  app.all("/mcp", limiter, (req, res) => {
+    const match = String(req.headers.authorization || "").match(/^Bearer\\s+(.+)$/i);
+    const token = match ? match[1].trim() : "";
     const access = getAccessLevel(req);
     if (!access) return res.status(401).json({ error: "Valid Paya management API credentials are required." });
-    req.auth = { clientId: access };
+    // The SDK adapter forwards req.auth to the MCP factory as ctx.authInfo.
+    req.auth = { token, clientId: access, scopes: [] };
     return nodeHandler(req, res, req.body);
   });
 
