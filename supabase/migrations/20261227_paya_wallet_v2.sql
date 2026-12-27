@@ -218,3 +218,41 @@ GRANT EXECUTE ON FUNCTION public.paya_record_game_score(uuid,text,integer,intege
 COMMENT ON TABLE public.paya_wallet_payout_requests IS 'Owner payout requests. Requests reserve available confirmed funds; paid status requires a real provider reference and creates a negative ledger entry.';
 COMMENT ON TABLE public.paya_payment_events IS 'Idempotent provider receipt events. Only a trusted provider adapter may submit signed events.';
 COMMENT ON TABLE public.paya_game_scores IS 'Authenticated user game history. Demo games only; points have no cash value.';
+
+-- One daily challenge submission per registered account and date, even when incorrect.
+CREATE UNIQUE INDEX IF NOT EXISTS paya_game_daily_once_idx
+  ON public.paya_game_scores(user_id, ((metadata->>'daily_date')))
+  WHERE game_key='daily_challenge';
+
+-- Limit free-point farming to 200 points per user per UTC day across all free games.
+CREATE OR REPLACE FUNCTION public.paya_record_game_score(
+  p_user_id uuid, p_game_key text, p_score integer, p_points_awarded integer, p_metadata jsonb DEFAULT '{}'::jsonb
+) RETURNS public.paya_game_profiles
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_profile public.paya_game_profiles; v_today_points bigint;
+BEGIN
+  IF p_game_key NOT IN ('memory_match','beat_tap','word_scramble','daily_challenge','guess_song','music_quiz','spin_demo','match_predictor_demo')
+    OR p_score < 0 OR p_score > 1000000 OR p_points_awarded < 0 OR p_points_awarded > 10000 THEN
+    RAISE EXCEPTION 'Invalid game score';
+  END IF;
+  IF p_game_key='daily_challenge' AND COALESCE(p_metadata->>'daily_date','') !~ '^\d{4}-\d{2}-\d{2}$' THEN
+    RAISE EXCEPTION 'Daily challenge date is required';
+  END IF;
+  SELECT COALESCE(SUM(points_awarded),0) INTO v_today_points
+    FROM public.paya_game_scores
+    WHERE user_id=p_user_id AND created_at >= date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+  IF v_today_points + p_points_awarded > 200 THEN
+    RAISE EXCEPTION 'Daily free-point limit reached';
+  END IF;
+  INSERT INTO public.paya_game_scores(user_id,game_key,score,points_awarded,metadata)
+    VALUES(p_user_id,p_game_key,p_score,p_points_awarded,COALESCE(p_metadata,'{}'::jsonb));
+  INSERT INTO public.paya_game_profiles(user_id,total_free_points,games_played,updated_at)
+    VALUES(p_user_id,p_points_awarded,1,now())
+    ON CONFLICT(user_id) DO UPDATE SET
+      total_free_points=public.paya_game_profiles.total_free_points+EXCLUDED.total_free_points,
+      games_played=public.paya_game_profiles.games_played+1,updated_at=now()
+    RETURNING * INTO v_profile;
+  RETURN v_profile;
+END $$;
+REVOKE ALL ON FUNCTION public.paya_record_game_score(uuid,text,integer,integer,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.paya_record_game_score(uuid,text,integer,integer,jsonb) TO service_role;
