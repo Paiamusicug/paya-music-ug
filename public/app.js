@@ -27,6 +27,18 @@ const TOKEN_KEY = "paya_token";
 const USER_KEY = "paya_user";
 const LIKES_KEY = "paya_liked_songs";
 const DEFAULT_SONG_COVER = "/paya-default-cover.svg";
+
+// Keep broken remote artwork from appearing as a broken-image icon.
+// The fallback is applied once per image to avoid an error loop.
+document.addEventListener("error", (event) => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement)) return;
+  if (image.dataset.payaFallbackApplied === "1") return;
+  const source = image.currentSrc || image.src || "";
+  if (source.endsWith("/paya-default-cover.svg")) return;
+  image.dataset.payaFallbackApplied = "1";
+  image.src = DEFAULT_SONG_COVER;
+}, true);
 function isArtistRegistrationView() {
   return new URLSearchParams(window.location.search).get("artist-register") === "1" || window.location.hash === "#artist-register";
 }
