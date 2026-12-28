@@ -670,14 +670,25 @@ app.post("/api/login", async (req, res) => {
       .eq("email", email)
       .maybeSingle();
 
-    if (
-      error ||
-      !user ||
-      !(await bcrypt.compare(
-        req.body.password || "",
-        user.password_hash
-      ))
-    ) {
+    // Keep database/service failures separate from invalid credentials.
+    // Never log the submitted password or password hash.
+    if (error) {
+      console.error("Login user lookup failed:", {
+        code: error.code || null,
+        message: error.message || "Unknown database error"
+      });
+      return res.status(503).json({
+        error: "Sign-in is temporarily unavailable. Please try again later."
+      });
+    }
+
+    const passwordValid = Boolean(
+      user &&
+      typeof user.password_hash === "string" &&
+      await bcrypt.compare(String(req.body.password || ""), user.password_hash)
+    );
+
+    if (!passwordValid) {
       return res.status(401).json({
         error: "Incorrect email or password"
       });
