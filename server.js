@@ -1057,6 +1057,11 @@ app.get("/api/songs", async (req, res) => {
     }));
     res.json({ songs: songsWithProfiles });
   } catch (error) {
+    // Diagnostic only: log the database error code/message, never credentials or row data.
+    console.error("Public songs API failed:", {
+      code: error && error.code ? String(error.code) : "unknown",
+      message: error && error.message ? String(error.message).slice(0, 500) : "Unknown database error"
+    });
     res.status(500).json({
       error: "Could not load songs"
     });
