@@ -1341,7 +1341,7 @@ h1{font-size:clamp(26px,5vw,42px);margin:0 0 10px}.bio{color:#c3c3c3;line-height
 <footer><a class="back" href="/">Discover more music on Paya Music UG</a></footer>
 <iframe name="payaSongDownloadFrame" title="Song download" hidden></iframe>
 </section>
-<section class="discovery" aria-label="More music"><h2>Discover more music on Paya Music UG</h2><div class="discovery-grid">${moreSongsHTML || '<p>Explore the full music catalogue on Paya Music UG.</p>'}</div><p style="text-align:center;margin-top:24px"><a class="button secondary" href="/#music">Explore all music</a> <a class="button secondary" href="/artists">Discover artists</a></p></section>
+<section class="discovery" aria-label="More music"><h2>Discover more music on Paya Music UG</h2><div class="discovery-grid">${moreSongsHTML || "<p>Explore the full music catalogue on Paya Music UG.</p>"}</div><p style="text-align:center;margin-top:24px"><a class="button secondary" href="/#music">Explore all music</a> <a class="button secondary" href="/artists">Discover artists</a></p></section>
 <style>.subscribe-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}.subscribe-button{border:0;border-radius:999px;background:#e3bd63;color:#171717;font-weight:700;padding:11px 20px;cursor:pointer}.subscribe-button[disabled]{opacity:.65;cursor:wait}.subscribe-button.subscribed{background:#303238;color:#f5f2eb;border:1px solid #d6b45d}</style>
 <script>
 (async function(){
