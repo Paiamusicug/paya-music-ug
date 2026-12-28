@@ -896,6 +896,22 @@ audio?.addEventListener("playing", () => {
     .catch((error) => console.warn("Could not record song play:", error.message));
 });
 
+audio?.addEventListener("error", () => {
+  const mediaError = audio.error;
+  const codes = {
+    1: "Playback was cancelled.",
+    2: "Network or storage connection failed.",
+    3: "The audio file could not be decoded.",
+    4: "The audio format or source is unavailable."
+  };
+  console.warn("Paya audio element error:", {
+    code: mediaError?.code || null,
+    message: codes[mediaError?.code] || "Unknown media error",
+    source: audio.currentSrc || audio.src || ""
+  });
+  toast(codes[mediaError?.code] || "The song could not be loaded.");
+});
+
 function playSong(song) {
   if (!audio) return toast("Audio player is not available on this page.");
   audio.dataset.payaSongId = String(songId(song));
@@ -905,7 +921,10 @@ function playSong(song) {
   const artist = $("#playingArtist");
   if (title) title.textContent = songTitle(song);
   if (artist) artist.textContent = songArtist(song);
-  audio.play().catch(() => toast("Tap play again to start the song."));
+  audio.play().catch((error) => {
+    console.warn("Paya audio playback could not start:", error?.name || "PlaybackError", error?.message || "");
+    toast("Song could not start. Check the audio file or connection and try again.");
+  });
     }function visitorKey() {
   let key = localStorage.getItem("paya_visitor_key");
   if (!key) {
