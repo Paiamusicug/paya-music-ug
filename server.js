@@ -1283,7 +1283,7 @@ app.get("/artist/:id", async (req, res) => {
       }))
     };
     const safeStructuredData = JSON.stringify(structuredData).replace(/</g, "\\u003c");
-    const safeMoreSongsHTML = moreSongsHTML || "<p>Explore the full music catalogue on Paya Music UG.</p>";
+    const safeMoreSongsHTML = "<p>Explore the full music catalogue on Paya Music UG.</p>";
     const songCards = songs.length ? songs.map(song => {
       const songTitle = escapeHTML(song.title || "Untitled song");
       const creditedArtist = escapeHTML(song.artist || artistName);
@@ -1377,7 +1377,7 @@ h1{font-size:clamp(26px,5vw,42px);margin:0 0 10px}.bio{color:#c3c3c3;line-height
  try{await refresh();}catch(error){countLabel.textContent="Subscriber count unavailable";}
 })();
 </script>
-</main></body></html>`;
+</main></body></html>`);
   } catch (error) {
     console.error("Artist profile page error:", error);
     res.status(500).send("Could not load artist profile");
