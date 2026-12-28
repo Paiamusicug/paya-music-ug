@@ -1097,8 +1097,6 @@ app.get("/news/:id", async (req, res) => {
     const safeImage = escapeHTML(imageUrl);
     const safePageUrl = escapeHTML(pageUrl);
     const safeTargetUrl = escapeHTML(targetUrl);
-    const safeMoreSongsHTML = moreSongsHTML || "<p>Explore the full music catalogue on Paya Music UG.</p>";
-
     res.set("Cache-Control", "public, max-age=300");
     res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1285,6 +1283,7 @@ app.get("/artist/:id", async (req, res) => {
       }))
     };
     const safeStructuredData = JSON.stringify(structuredData).replace(/</g, "\\u003c");
+    const safeMoreSongsHTML = moreSongsHTML || "<p>Explore the full music catalogue on Paya Music UG.</p>";
     const songCards = songs.length ? songs.map(song => {
       const songTitle = escapeHTML(song.title || "Untitled song");
       const creditedArtist = escapeHTML(song.artist || artistName);
